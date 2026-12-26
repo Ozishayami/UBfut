@@ -34,6 +34,7 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 - `lib/data.ts`: loads the season from Postgres or the sample.
 - `lib/lineups.ts`: formations, pitch positions, who is on the pitch.
 - `lib/football.ts`: scores, match clock, standings, form, top scorers.
+- `components/intro.tsx`: opening animation, played once per tab. Its words are at the top.
 - `app/`: pages. Live pages refresh every 20 seconds.
 
 ## Staff area

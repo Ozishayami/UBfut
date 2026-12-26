@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import "@fontsource-variable/sofia-sans";
 import "@fontsource-variable/sofia-sans-extra-condensed";
 import "./globals.css";
+import { Intro } from "@/components/intro";
 import { Nav, NavBar } from "@/components/nav";
 import { usingSampleData } from "@/lib/data";
 
@@ -16,8 +17,10 @@ export const viewport: Viewport = { themeColor: "#141414", viewportFit: "cover" 
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // The intro script sets an attribute on <html> before React loads.
+    <html lang="en" suppressHydrationWarning>
       <body>
+        <Intro />
         <a className="skip" href="#main">Skip to content</a>
         <Suspense><SampleNotice /></Suspense>
         <header className="top">
