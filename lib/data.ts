@@ -1,8 +1,9 @@
 import "server-only";
 import { connection } from "next/server";
+import type { ISql } from "postgres";
 import { getSql } from "./db";
 import { sampleLeague } from "./sample";
-import type { Competition, League, Match, MatchEvent, NewsItem, Player, Team } from "./types";
+import type { Competition, League, Lineup, Match, MatchEvent, NewsItem, Player, Substitution, Team } from "./types";
 
 export const usingSampleData = () => !process.env.DATABASE_URL;
 
@@ -17,7 +18,7 @@ export async function getLeague(): Promise<League> {
   await connection();
   if (usingSampleData()) return sampleLeague();
   if (cached && Date.now() - cached.at < TTL) return cached.league;
-  const entry = { at: Date.now(), league: queryLeague() };
+  const entry = { at: Date.now(), league: queryLeague(getSql()) };
   cached = entry;
   entry.league.catch(() => {
     if (cached === entry) cached = undefined;
@@ -30,9 +31,9 @@ export function forgetLeague() {
   cached = undefined;
 }
 
-async function queryLeague(): Promise<League> {
-  const sql = getSql();
-  const [competitions, teams, players, matches, events, news] = await Promise.all([
+/** Uncached read; pass a transaction to see the season as that transaction does. */
+export async function queryLeague(sql: ISql): Promise<League> {
+  const [competitions, teams, players, matches, events, news, lineups, substitutions] = await Promise.all([
     sql<Competition[]>`
       select c.id, c.name, c.format, c.season, c.half_minutes,
         coalesce(array_agg(ct.team_id) filter (where ct.team_id is not null), '{}') as team_ids
@@ -45,6 +46,13 @@ async function queryLeague(): Promise<League> {
       from matches order by kickoff`,
     sql<MatchEvent[]>`select id, match_id, team_id, player_id, minute, kind from match_events order by minute`,
     sql<(Omit<NewsItem, "publishedAt"> & { publishedAt: Date })[]>`select id, title, body, published_at from news where published_at <= now() order by published_at desc limit 50`,
+    sql<(Omit<Lineup, "starters"> & { starters: { slot: number; id: string }[] })[]>`
+      select l.match_id, l.team_id, l.formation,
+        coalesce(json_agg(json_build_object('slot', p.slot, 'id', p.player_id)) filter (where p.slot is not null), '[]') as starters,
+        coalesce(array_agg(p.player_id) filter (where p.player_id is not null and p.slot is null), '{}') as bench
+      from lineups l left join lineup_players p using (match_id, team_id)
+      group by l.match_id, l.team_id`,
+    sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
   ]);
   return {
     competitions: [...competitions],
@@ -52,6 +60,8 @@ async function queryLeague(): Promise<League> {
     players: [...players],
     matches: matches.map((m) => ({ ...m, kickoff: m.kickoff.toISOString(), periodStartedAt: m.periodStartedAt?.toISOString() ?? null })),
     events: [...events],
+    lineups: lineups.map((l) => ({ ...l, starters: Array.from({ length: 11 }, (_, i) => l.starters.find((s) => s.slot === i + 1)?.id ?? null) })),
+    substitutions: [...substitutions],
     news: news.map((n) => ({ ...n, publishedAt: n.publishedAt.toISOString() })),
   };
 }

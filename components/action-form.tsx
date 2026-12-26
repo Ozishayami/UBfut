@@ -8,17 +8,19 @@ type Props = {
   /** Ask this before sending. */
   confirm?: string;
   quiet?: boolean;
+  /** Leave the fields as they are after saving. */
+  keep?: boolean;
   className?: string;
   children?: React.ReactNode;
 };
 
 /** A form that shows what its server action returned. Clears once saved, keeps input on error. */
-export function ActionForm({ action, submit, confirm, quiet, className = "", children }: Props) {
+export function ActionForm({ action, submit, confirm, quiet, keep, className = "", children }: Props) {
   const [result, run, pending] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (result?.done) ref.current?.reset();
-  }, [result]);
+    if (result?.done && !keep) ref.current?.reset();
+  }, [result, keep]);
   return (
     <form
       ref={ref}

@@ -126,6 +126,20 @@ export function sampleLeague(now = new Date()): League {
     addMatch({ id: `cup-sf${i + 1}`, competitionId: "campus-cup", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
   }
 
+  // Squads list eleven starters first, in slot order, then three substitutes.
+  const formations = ["4-3-3", "4-2-3-1", "4-4-2", "4-1-4-1"];
+  const lineups = matches
+    .filter((m) => m.status !== "scheduled")
+    .flatMap((m) => [m.homeTeamId, m.awayTeamId].map((teamId) => {
+      const ids = SQUAD.map((_, i) => `${teamId}-${i + 1}`);
+      return { matchId: m.id, teamId, formation: formations[teamIds.indexOf(teamId) % formations.length], starters: ids.slice(0, 11), bench: ids.slice(11) };
+    }));
+  const live = matches.find((m) => m.status === "second_half")!;
+  const substitutions = [
+    { teamId: live.awayTeamId, off: 8, on: 13, minute: 46 },
+    { teamId: live.homeTeamId, off: 5, on: 14, minute: 59 },
+  ].map(({ teamId, off, on, minute }, i) => ({ id: `${live.id}-sub-${i}`, matchId: live.id, teamId, offId: `${teamId}-${off}`, onId: `${teamId}-${on}`, minute }));
+
   return {
     competitions: [
       { id: "faculty-league", name: "Faculty League", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
@@ -135,6 +149,8 @@ export function sampleLeague(now = new Date()): League {
     players,
     matches,
     events,
+    lineups,
+    substitutions,
     news: [
       {
         id: "cup-semi-finals-set",

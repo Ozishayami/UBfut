@@ -2,8 +2,9 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff, signIn, signOut } from "@/lib/auth";
-import { forgetLeague } from "@/lib/data";
+import { forgetLeague, queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
+import { FORMATIONS, MIN_STARTERS, onPitch } from "@/lib/lineups";
 import type { Status } from "@/lib/types";
 
 export type Result = { error?: string; done?: string } | null;
@@ -140,6 +141,63 @@ export async function saveMatchDetails(_: Result, form: FormData) {
   return write(async () => {
     await getSql()`update matches set kickoff = ${kickoff(form)}, venue = ${text(form, "venue", "Venue")}, round = ${text(form, "round", "Round")} where id = ${String(form.get("matchId"))}`;
     return "Details saved.";
+  });
+}
+
+export async function saveLineup(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const matchId = String(form.get("matchId"));
+    const teamId = String(form.get("teamId"));
+    const formation = oneOf(form, "formation", "formation", FORMATIONS);
+    const starters = Array.from({ length: 11 }, (_, i) => ({ playerId: String(form.get(`slot${i + 1}`) ?? ""), slot: i + 1 })).filter((s) => s.playerId);
+    const named = [...starters, ...form.getAll("bench").map((id) => ({ playerId: String(id), slot: null }))].map((p) => ({ ...p, matchId, teamId }));
+    const ids = named.map((p) => p.playerId);
+    if (starters.length < MIN_STARTERS) throw new Invalid(`Choose at least ${MIN_STARTERS} starters.`);
+    if (new Set(ids).size !== ids.length) throw new Invalid("A player is named twice. Each can start or be on the bench, not both.");
+    await sql.begin(async (tx) => {
+      // Locking the match stops a substitution landing while the lineup is replaced.
+      const [match] = await tx`select id from matches where id = ${matchId} and ${teamId} in (home_team_id, away_team_id) for update`;
+      if (!match) throw new Invalid("That team isn’t in this match.");
+      if ((await tx`select 1 from substitutions where match_id = ${matchId} and team_id = ${teamId}`).length) throw new Invalid("Remove the substitutions before changing this lineup.");
+      const squad = await tx`select id from players where team_id = ${teamId} and id in ${tx(ids)}`;
+      if (squad.length !== ids.length) throw new Invalid("Someone in this lineup is no longer registered with the team. Reload and check.");
+      await tx`delete from lineups where match_id = ${matchId} and team_id = ${teamId}`;
+      await tx`insert into lineups ${tx({ matchId, teamId, formation })}`;
+      await tx`insert into lineup_players ${tx(named)}`;
+    });
+    return "Lineup published.";
+  });
+}
+export async function addSubstitution(_: Result, form: FormData) {
+  return write(async () => {
+    const matchId = String(form.get("matchId"));
+    const teamId = String(form.get("teamId"));
+    const offId = text(form, "offId", "Player going off");
+    const onId = text(form, "onId", "Player coming on");
+    const minute = whole(form, "minute", "Minute", 1, 130);
+    await getSql().begin(async (tx) => {
+      const [match] = await tx`select status from matches where id = ${matchId} for update`;
+      if (!match || match.status === "scheduled" || match.status === "postponed") throw new Invalid("Start the match before making substitutions.");
+      const league = await queryLeague(tx);
+      const lineup = league.lineups.find((l) => l.matchId === matchId && l.teamId === teamId);
+      if (!lineup) throw new Invalid("Set this team’s lineup first.");
+      if (!onPitch(lineup, league.substitutions, league.events).includes(offId)) throw new Invalid("The player going off isn’t on the pitch.");
+      if (!lineup.bench.includes(onId) || league.substitutions.some((s) => s.matchId === matchId && s.onId === onId)) throw new Invalid("The player coming on isn’t available on the bench.");
+      await tx`insert into substitutions ${tx({ matchId, teamId, offId, onId, minute })}`;
+    });
+    return "Substitution made.";
+  });
+}
+export async function removeSubstitution(_: Result, form: FormData) {
+  return write(async () => {
+    const id = String(form.get("id"));
+    const rows = await getSql()`
+      delete from substitutions s where id = ${id}
+        and not exists (select 1 from substitutions later where later.match_id = s.match_id and later.off_id = s.on_id)
+      returning id`;
+    if (!rows.length) throw new Invalid("The player who came on was later taken off. Remove that substitution first.");
+    return "Substitution removed.";
   });
 }
 

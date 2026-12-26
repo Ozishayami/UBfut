@@ -99,9 +99,11 @@ export function Strand({ match, league }: { match: Match; league: League }) {
   );
 }
 
+export const nameOf = (playerId: string | null, league: League) => league.players.find((p) => p.id === playerId)?.name ?? "Unnamed player";
+
 const KIND = { goal: "", penalty: " (pen)", own_goal: " (own goal)", yellow: "", red: "" };
 export function eventText(e: MatchEvent, league: League) {
-  return `${league.players.find((p) => p.id === e.playerId)?.name ?? "Unnamed player"}${KIND[e.kind]}`;
+  return `${nameOf(e.playerId, league)}${KIND[e.kind]}`;
 }
 
 export function Scoreboard({ match, league, link }: { match: Match; league: League; link?: boolean }) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clock, form, score, standings, topScorers } from "../lib/football";
 import { sampleLeague } from "../lib/sample";
+import { FORMATIONS, onPitch, place } from "../lib/lineups";
 import type { League, Match, MatchEvent } from "../lib/types";
 
 const match = (over: Partial<Match> = {}): Match => ({
@@ -13,7 +14,7 @@ const league = (matches: Match[], events: MatchEvent[]): League => ({
   competitions: [{ id: "l", name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
   teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000" })),
   players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, shirtNumber: 9, position: "FW", level: 100 })),
-  matches, events, news: [],
+  matches, events, lineups: [], substitutions: [], news: [],
 });
 
 describe("score", () => {
@@ -55,6 +56,36 @@ describe("topScorers", () => {
   });
 });
 
+describe("lineups", () => {
+  const ids = Array.from({ length: 11 }, (_, i) => `p${i + 1}`);
+  const lineup = { matchId: "m", teamId: "a", formation: "4-2-3-1", starters: ids as (string | null)[], bench: ["b1", "b2"] };
+  const sub = { id: "s", matchId: "m", teamId: "a", offId: "p9", onId: "b1", minute: 60 };
+  it("only offers formations with ten outfield players", () => {
+    for (const f of FORMATIONS) expect(f.split("-").reduce((n, x) => n + Number(x), 0)).toBe(10);
+  });
+  it("mirrors the two halves, so each right-back is on their own right", () => {
+    const [home, away] = [place(lineup, "home"), place(lineup, "away")];
+    expect(home[0]).toMatchObject({ playerId: "p1", x: 50 });
+    expect(home[1].x).toBeLessThan(50);
+    expect(away[1].x).toBeGreaterThan(50);
+    expect(Math.max(...home.map((p) => p.y))).toBeLessThan(50);
+    expect(Math.min(...away.map((p) => p.y))).toBeGreaterThan(50);
+    expect(home.at(-1)!.y).toBeGreaterThan(home[1].y);
+  });
+  it("leaves empty slots off the pitch without moving anyone else", () => {
+    const short = { ...lineup, starters: ids.map((id, i) => (i === 1 ? null : id)) };
+    expect(place(short, "home")).toEqual(place(lineup, "home").filter((p) => p.playerId !== "p2"));
+  });
+  it("tracks who is on the pitch through substitutions and red cards", () => {
+    const red = { ...event("a", "red"), playerId: "p4" };
+    const on = onPitch(lineup, [sub, { ...sub, matchId: "other", offId: "p1", onId: "b2" }], [red]);
+    expect(on).toContain("b1");
+    expect(on).not.toContain("p9");
+    expect(on).not.toContain("p4");
+    expect(on).toHaveLength(10);
+  });
+});
+
 describe("sample season", () => {
   const s = sampleLeague(new Date("2027-01-01T22:30:00Z"));
   it("is a valid round robin with consistent references", () => {
@@ -62,6 +93,14 @@ describe("sample season", () => {
     expect(new Set(pairs).size).toBe(28);
     const players = new Map(s.players.map((p) => [p.id, p.teamId]));
     for (const e of s.events) expect(players.get(e.playerId!)).toBe(e.teamId);
+  });
+  it("only credits events to players who started, and has valid substitutions", () => {
+    for (const e of s.events) {
+      const l = s.lineups.find((x) => x.matchId === e.matchId && x.teamId === e.teamId)!;
+      expect(l.starters).toContain(e.playerId);
+      const off = s.substitutions.find((x) => x.matchId === e.matchId && x.offId === e.playerId);
+      if (off) expect(e.minute).toBeLessThanOrEqual(off.minute);
+    }
   });
   it("gives every player a distinct name", () => {
     expect(new Set(s.players.map((p) => p.name)).size).toBe(s.players.length);

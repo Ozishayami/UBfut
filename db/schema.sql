@@ -61,6 +61,37 @@ create table if not exists match_events (
   kind text not null check (kind in ('goal', 'penalty', 'own_goal', 'yellow', 'red'))
 );
 
+create table if not exists lineups (
+  match_id text not null references matches on delete cascade,
+  team_id text not null references teams,
+  formation text not null check (formation ~ '^[1-9](-[1-9]){1,4}$'),
+  primary key (match_id, team_id)
+);
+
+-- slot 1 is the goalkeeper, 2 to 11 run from defence to attack; no slot means the bench.
+create table if not exists lineup_players (
+  match_id text not null,
+  team_id text not null,
+  player_id text not null references players on delete cascade,
+  slot int check (slot between 1 and 11),
+  primary key (match_id, player_id),
+  unique (match_id, team_id, slot),
+  foreign key (match_id, team_id) references lineups on delete cascade
+);
+
+-- A player goes off once and comes on once per match.
+create table if not exists substitutions (
+  id text primary key default gen_random_uuid()::text,
+  match_id text not null,
+  team_id text not null,
+  off_id text references players on delete set null,
+  on_id text references players on delete set null,
+  minute int not null check (minute between 1 and 130),
+  unique (match_id, off_id),
+  unique (match_id, on_id),
+  foreign key (match_id, team_id) references lineups on delete cascade
+);
+
 -- Plain text; blank lines separate paragraphs. A future published_at schedules the story.
 create table if not exists news (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
@@ -96,6 +127,9 @@ alter table competition_teams enable row level security;
 alter table players enable row level security;
 alter table matches enable row level security;
 alter table match_events enable row level security;
+alter table lineups enable row level security;
+alter table lineup_players enable row level security;
+alter table substitutions enable row level security;
 alter table news enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

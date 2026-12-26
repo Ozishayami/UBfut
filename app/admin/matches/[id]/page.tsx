@@ -3,12 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { LiveRefresh } from "@/components/live-refresh";
-import { competitionOf, eventText, Scoreboard, teamOf } from "@/components/match";
+import { competitionOf, eventText, nameOf, Scoreboard, teamOf } from "@/components/match";
 import { requireStaff } from "@/lib/auth";
 import { getLeague } from "@/lib/data";
 import { clock, isLive, score } from "@/lib/football";
 import { toLocalInput } from "@/lib/format";
-import { addEvent, moveMatch, removeEvent, saveMatchDetails, savePenalties } from "../../actions";
+import { onPitch } from "@/lib/lineups";
+import { addEvent, addSubstitution, moveMatch, removeEvent, removeSubstitution, saveMatchDetails, savePenalties } from "../../actions";
 
 export const metadata: Metadata = { title: "Score match" };
 
@@ -29,6 +30,9 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
   if (!match) notFound();
   const competition = competitionOf(league, match);
   const events = league.events.filter((e) => e.matchId === id).sort((a, b) => b.minute - a.minute);
+  const subs = league.substitutions.filter((x) => x.matchId === id);
+  const sides = [match.homeTeamId, match.awayTeamId].map((teamId) => ({ team: teamOf(league, teamId), lineup: league.lineups.find((l) => l.matchId === id && l.teamId === teamId) }));
+  const label = (playerId: string) => `${league.players.find((p) => p.id === playerId)?.shirtNumber ?? ""} ${nameOf(playerId, league)}`;
   const s = score(match, events);
   const started = isLive(match) || match.status === "finished";
   const minute = clock(match, competition.halfMinutes, new Date())?.minute;
@@ -44,6 +48,12 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
           </ActionForm>
         ))}
       </div>
+      <section>
+        <h2>Lineups</h2>
+        <ul className="list more">
+          {sides.map(({ team, lineup }) => <li key={team.id}><Link href={`/admin/matches/${id}/lineup/${team.id}`}><b>{team.name}</b><small>{lineup ? `${lineup.formation}, published` : "Not set. Choose the formation and players"}</small></Link></li>)}
+        </ul>
+      </section>
       {started && (
         <div className="split even">
           <section>
@@ -76,6 +86,37 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
             ))}</ul> : <p className="empty">No goals or cards yet.</p>}
           </section>
         </div>
+      )}
+      {started && sides.some((x) => x.lineup) && (
+        <section>
+          <h2>Substitutions</h2>
+          <div className="split even subs">
+            {sides.map(({ team, lineup }) => {
+              if (!lineup) return null;
+              const bench = lineup.bench.filter((p) => !subs.some((x) => x.onId === p));
+              return (
+                <div key={team.id}>
+                  <h3>{team.name}</h3>
+                  {bench.length > 0 ? (
+                    <ActionForm action={addSubstitution} submit="Make substitution" className="stack">
+                      {matchId}<input type="hidden" name="teamId" value={team.id} />
+                      <label>Going off<select name="offId" required defaultValue=""><option value="" disabled>Choose a player</option>{onPitch(lineup, subs, events).map((p) => <option key={p} value={p}>{label(p)}</option>)}</select></label>
+                      <label>Coming on<select name="onId" required defaultValue=""><option value="" disabled>Choose a player</option>{bench.map((p) => <option key={p} value={p}>{label(p)}</option>)}</select></label>
+                      <label>Minute<input type="number" name="minute" min={1} max={130} required defaultValue={minute} /></label>
+                    </ActionForm>
+                  ) : <p className="empty">No one left on the bench.</p>}
+                  <ul className="list">{subs.filter((x) => x.teamId === team.id).map((x) => (
+                    <li key={x.id} className="event">
+                      <b className="event-min">{x.minute}&#39;</b>
+                      <span><b>{nameOf(x.onId, league)}</b><small>on for {nameOf(x.offId, league)}</small></span>
+                      <ActionForm action={removeSubstitution} submit="Remove" quiet confirm="Remove this substitution?"><input type="hidden" name="id" value={x.id} /></ActionForm>
+                    </li>
+                  ))}</ul>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
       {competition.format === "knockout" && match.status === "finished" && s.home === s.away && (
         <section>

@@ -44,6 +44,22 @@ export type MatchEvent = {
   minute: number;
   kind: EventKind;
 };
+export type Lineup = {
+  matchId: string;
+  teamId: string;
+  formation: string;
+  /** Eleven slots: goalkeeper, then each line from defence to attack, right to left. */
+  starters: (string | null)[];
+  bench: string[];
+};
+export type Substitution = {
+  id: string;
+  matchId: string;
+  teamId: string;
+  offId: string | null;
+  onId: string | null;
+  minute: number;
+};
 /** Body is plain text; blank lines separate paragraphs. */
 export type NewsItem = { id: string; title: string; body: string; publishedAt: string };
 export type League = {
@@ -52,6 +68,8 @@ export type League = {
   players: Player[];
   matches: Match[];
   events: MatchEvent[];
+  lineups: Lineup[];
+  substitutions: Substitution[];
   /** Newest first. */
   news: NewsItem[];
 };

@@ -44,6 +44,13 @@ try {
       await tx`insert into players ${tx(s.players)}`;
       await tx`insert into matches ${tx(s.matches)}`;
       await tx`insert into match_events ${tx(s.events)}`;
+      await tx`insert into lineups ${tx(s.lineups, "matchId", "teamId", "formation")}`;
+      const named = s.lineups.flatMap(({ matchId, teamId, starters, bench }) => [
+        ...starters.map((playerId, i) => ({ matchId, teamId, playerId, slot: i + 1 })),
+        ...bench.map((playerId) => ({ matchId, teamId, playerId, slot: null })),
+      ]);
+      await tx`insert into lineup_players ${tx(named)}`;
+      await tx`insert into substitutions ${tx(s.substitutions)}`;
       await tx`insert into news ${tx(s.news)}`;
     });
     console.log(`Added ${s.teams.length} teams, ${s.players.length} players and ${s.matches.length} matches.`);
