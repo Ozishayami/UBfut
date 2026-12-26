@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import "@fontsource-variable/sofia-sans";
+import "@fontsource-variable/sofia-sans-extra-condensed";
+import "./globals.css";
+import { Nav, NavBar } from "@/components/nav";
+import { usingSampleData } from "@/lib/data";
+
+export const metadata: Metadata = {
+  title: { default: "UBfut: University of Benin football", template: "%s | UBfut" },
+  description: "Fixtures, live scores, tables, teams and registered players for football at the University of Benin.",
+};
+export const viewport: Viewport = { themeColor: "#141414", viewportFit: "cover" };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <a className="skip" href="#main">Skip to content</a>
+        <Suspense><SampleNotice /></Suspense>
+        <header className="top">
+          <div className="wrap top-row">
+            <Link href="/" className="brand">UBfut <span>University of Benin</span></Link>
+            <Suspense fallback={<NavBar path={null} />}><Nav /></Suspense>
+          </div>
+        </header>
+        <main id="main" className="wrap">
+          <Suspense fallback={<Loading />}>{children}</Suspense>
+        </main>
+      </body>
+    </html>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status">
+      <span className="sr">Loading</span>
+      <div className="ghost ghost-l" />
+      <div className="ghost" />
+      <div className="ghost" />
+    </div>
+  );
+}
+
+async function SampleNotice() {
+  // Checked per request, so connecting a database takes effect without a rebuild.
+  await connection();
+  return usingSampleData() ? <p className="notice">Sample season. These players and results are made up.</p> : null;
+}

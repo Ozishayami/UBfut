@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Badge, Form, MatchRow } from "@/components/match";
+import { PlayerList } from "@/components/players";
+import { getLeague } from "@/lib/data";
+import { byKickoff, form } from "@/lib/football";
+
+export async function generateMetadata({ params }: PageProps<"/teams/[id]">): Promise<Metadata> {
+  const [league, { id }] = await Promise.all([getLeague(), params]);
+  return { title: league.teams.find((t) => t.id === id)?.name ?? "Team not found" };
+}
+
+export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
+  const [league, { id }] = await Promise.all([getLeague(), params]);
+  const team = league.teams.find((t) => t.id === id);
+  if (!team) notFound();
+  const squad = league.players.filter((p) => p.teamId === id);
+  const matches = league.matches.filter((m) => m.homeTeamId === id || m.awayTeamId === id).sort(byKickoff);
+  const toPlay = matches.filter((m) => m.status !== "finished");
+  const results = matches.filter((m) => m.status === "finished").reverse();
+  return (
+    <>
+      <div className="title"><Badge team={team} large /><h1>{team.name}</h1><Form results={form(id, league)} /></div>
+      <div className="split">
+        <div>
+          {toPlay.length > 0 && <section><h2>Fixtures</h2><ul className="list">{toPlay.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>}
+          {results.length > 0 && <section><h2>Results</h2><ul className="list">{results.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>}
+          {!matches.length && <p className="empty">No matches scheduled yet.</p>}
+        </div>
+        <section><h2>Squad</h2>{squad.length ? <PlayerList players={squad} league={league} /> : <p className="empty">No players registered yet.</p>}</section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,101 @@
+-- UBfut schema. Safe to run repeatedly: `npm run db:setup`.
+
+create table if not exists teams (
+  id text primary key check (id ~ '^[a-z0-9-]+$'),
+  name text not null unique,
+  code text not null unique check (char_length(code) between 2 and 4),
+  color text not null check (color ~ '^#[0-9a-fA-F]{6}$')
+);
+
+create table if not exists competitions (
+  id text primary key check (id ~ '^[a-z0-9-]+$'),
+  name text not null,
+  format text not null check (format in ('league', 'knockout')),
+  season text not null,
+  half_minutes int not null default 45 check (half_minutes between 5 and 45)
+);
+
+create table if not exists competition_teams (
+  competition_id text not null references competitions on delete cascade,
+  team_id text not null references teams on delete cascade,
+  primary key (competition_id, team_id)
+);
+
+-- Everything in this table is shown publicly. Keep matric numbers, phone
+-- numbers and the like out of it.
+create table if not exists players (
+  id text primary key default gen_random_uuid()::text,
+  team_id text not null references teams,
+  name text not null,
+  shirt_number int not null check (shirt_number between 1 and 99),
+  position text not null check (position in ('GK', 'DF', 'MF', 'FW')),
+  level int not null check (level between 100 and 900),
+  registered_at timestamptz not null default now(),
+  unique (team_id, shirt_number)
+);
+
+create table if not exists matches (
+  id text primary key default gen_random_uuid()::text,
+  competition_id text not null references competitions,
+  round text not null,
+  home_team_id text not null references teams,
+  away_team_id text not null references teams,
+  kickoff timestamptz not null,
+  venue text not null,
+  status text not null default 'scheduled'
+    check (status in ('scheduled', 'first_half', 'half_time', 'second_half', 'finished', 'postponed')),
+  period_started_at timestamptz,
+  home_pens int check (home_pens >= 0),
+  away_pens int check (away_pens >= 0),
+  check (home_team_id <> away_team_id),
+  check ((home_pens is null) = (away_pens is null)),
+  check (status not in ('first_half', 'second_half') or period_started_at is not null)
+);
+
+create table if not exists match_events (
+  id text primary key default gen_random_uuid()::text,
+  match_id text not null references matches on delete cascade,
+  team_id text not null references teams,
+  player_id text references players on delete set null,
+  minute int not null check (minute between 1 and 130),
+  kind text not null check (kind in ('goal', 'penalty', 'own_goal', 'yellow', 'red'))
+);
+
+-- Plain text; blank lines separate paragraphs. A future published_at schedules the story.
+create table if not exists news (
+  id text primary key check (id ~ '^[a-z0-9-]+$'),
+  title text not null,
+  body text not null,
+  published_at timestamptz not null default now()
+);
+
+create table if not exists staff (
+  id text primary key default gen_random_uuid()::text,
+  email text not null unique check (email = lower(email)),
+  name text not null,
+  password_hash text not null,
+  failed_sign_ins int not null default 0,
+  locked_until timestamptz
+);
+
+-- Only a hash of the session token is kept, so a leaked table cannot sign anyone in.
+create table if not exists sessions (
+  token_hash text primary key,
+  staff_id text not null references staff on delete cascade,
+  expires_at timestamptz not null
+);
+
+create index if not exists matches_kickoff on matches (kickoff);
+create index if not exists match_events_match on match_events (match_id);
+
+-- The site reads as the database owner, on the server. With row level security on
+-- and no policies, hosts that expose tables over a public API (Supabase) return nothing.
+alter table teams enable row level security;
+alter table competitions enable row level security;
+alter table competition_teams enable row level security;
+alter table players enable row level security;
+alter table matches enable row level security;
+alter table match_events enable row level security;
+alter table news enable row level security;
+alter table staff enable row level security;
+alter table sessions enable row level security;

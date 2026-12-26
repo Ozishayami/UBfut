@@ -1,0 +1,57 @@
+export type Status = "scheduled" | "first_half" | "half_time" | "second_half" | "finished" | "postponed";
+export type EventKind = "goal" | "penalty" | "own_goal" | "yellow" | "red";
+export type Position = "GK" | "DF" | "MF" | "FW";
+
+export type Competition = {
+  id: string;
+  name: string;
+  format: "league" | "knockout";
+  season: string;
+  /** Length of one half in minutes; campus matches are sometimes shorter than 45. */
+  halfMinutes: number;
+  teamIds: string[];
+};
+export type Team = { id: string; name: string; code: string; color: string };
+export type Player = {
+  id: string;
+  teamId: string;
+  name: string;
+  shirtNumber: number;
+  position: Position;
+  level: number;
+};
+export type Match = {
+  id: string;
+  competitionId: string;
+  round: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  /** ISO timestamp */
+  kickoff: string;
+  venue: string;
+  status: Status;
+  /** ISO timestamp of when the current half started; drives the match clock. */
+  periodStartedAt: string | null;
+  homePens: number | null;
+  awayPens: number | null;
+};
+export type MatchEvent = {
+  id: string;
+  matchId: string;
+  /** Team of the player involved. An own goal counts for the other team. */
+  teamId: string;
+  playerId: string | null;
+  minute: number;
+  kind: EventKind;
+};
+/** Body is plain text; blank lines separate paragraphs. */
+export type NewsItem = { id: string; title: string; body: string; publishedAt: string };
+export type League = {
+  competitions: Competition[];
+  teams: Team[];
+  players: Player[];
+  matches: Match[];
+  events: MatchEvent[];
+  /** Newest first. */
+  news: NewsItem[];
+};

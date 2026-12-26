@@ -1,0 +1,159 @@
+import type { EventKind, League, Match, MatchEvent, Player, Position } from "./types";
+
+// Invented season used until DATABASE_URL is set, and by `npm run db:seed`.
+// Faculties are real; every player, fixture and result here is made up.
+
+const TEAMS = [
+  ["engineering", "Engineering", "ENG", "#1f5fbf"],
+  ["law", "Law", "LAW", "#20262e"],
+  ["medicine", "Medicine", "MED", "#a3262a"],
+  ["social-sciences", "Social Sciences", "SSC", "#0b7a6f"],
+  ["management-sciences", "Management Sciences", "MGT", "#a85a08"],
+  ["agriculture", "Agriculture", "AGR", "#3d7a1f"],
+  ["arts", "Arts", "ART", "#a62a78"],
+  ["life-sciences", "Life Sciences", "LSC", "#5a4fc4"],
+] as const;
+
+const FIRST = ["Osaze", "Efosa", "Chidi", "Tunde", "Ọsagie", "Emeka", "Ibrahim", "Nosa", "Kelechi", "Femi", "Uyi", "Tega", "Aminu", "Eghosa", "Ifeanyi", "Segun", "Oghenero", "Imade"];
+const LAST = ["Igbinedo", "Okafor", "Adewale", "Ẹhigie", "Omoregie", "Eze", "Bello", "Aigbe", "Nwosu", "Ogunleye", "Osadolor", "Efe", "Musa", "Idahosa", "Uche", "Balogun", "Oghogho"];
+const SQUAD: Position[] = ["GK", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "FW", "FW", "FW", "GK", "MF", "DF"];
+const VENUES = ["Main Bowl, Ugbowo", "Sports Complex, Ugbowo", "Ekehuan Campus Pitch"];
+
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+
+export function sampleLeague(now = new Date()): League {
+  const teams = TEAMS.map(([id, name, code, color]) => ({ id, name, code, color }));
+  const teamIds = teams.map((t) => t.id as string);
+
+  const players: Player[] = teams.flatMap((team, t) =>
+    SQUAD.map((position, i) => {
+      const n = t * SQUAD.length + i;
+      return {
+        id: `${team.id}-${i + 1}`,
+        teamId: team.id,
+        name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`,
+        shirtNumber: i + 1,
+        position,
+        level: (1 + ((n * 7) % 5)) * 100,
+      };
+    }),
+  );
+
+  let state = 20;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  const matches: Match[] = [];
+  const events: MatchEvent[] = [];
+
+  const addEvent = (matchId: string, teamId: string, minute: number, kind: EventKind) => {
+    const forwardIndex = kind === "own_goal" ? 2 : kind === "yellow" ? 5 : random() < 0.65 ? 8 : 6;
+    const shirt = forwardIndex + Math.floor(random() * (kind === "goal" && forwardIndex === 8 ? 3 : 2)) + 1;
+    events.push({ id: `${matchId}-${events.length}`, matchId, teamId, playerId: `${teamId}-${shirt}`, minute, kind });
+  };
+  const addMatch = (m: Pick<Match, "id" | "competitionId" | "round" | "homeTeamId" | "awayTeamId"> & Partial<Match> & { kickoff: string }) => {
+    const match: Match = {
+      venue: VENUES[matches.length % VENUES.length],
+      status: "scheduled",
+      periodStartedAt: null,
+      homePens: null,
+      awayPens: null,
+      ...m,
+    };
+    matches.push(match);
+    return match;
+  };
+  const randomResult = (m: Match) => {
+    for (const teamId of [m.homeTeamId, m.awayTeamId]) {
+      const goals = Math.floor(random() * 3.6);
+      for (let g = 0; g < goals; g++) addEvent(m.id, teamId, 1 + Math.floor(random() * 89), random() < 0.12 ? "penalty" : "goal");
+      if (random() < 0.6) addEvent(m.id, teamId, 1 + Math.floor(random() * 89), "yellow");
+    }
+  };
+  /** 16:00 in Benin City (UTC+1), `days` from today. */
+  const at = (days: number, hourUtc = 15) => {
+    const d = new Date(now.getTime() + days * DAY);
+    d.setUTCHours(hourUtc, 0, 0, 0);
+    return d.toISOString();
+  };
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * MIN).toISOString();
+
+  // Round robin (circle method): 7 rounds, 3 played, the 4th under way now.
+  const rotation = teamIds.slice(1);
+  for (let round = 0; round < 7; round++) {
+    const order = [teamIds[0], ...rotation];
+    for (let i = 0; i < 4; i++) {
+      const pair = [order[i], order[7 - i]];
+      if (round % 2) pair.reverse();
+      const base = {
+        id: `league-r${round + 1}-${i + 1}`,
+        competitionId: "faculty-league",
+        round: `Round ${round + 1}`,
+        homeTeamId: pair[0],
+        awayTeamId: pair[1],
+      };
+      if (round < 3) {
+        randomResult(addMatch({ ...base, kickoff: at((round - 3) * 7 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" }));
+      } else if (round === 3 && i === 0) {
+        addMatch({ ...base, kickoff: ago(80), status: "second_half", periodStartedAt: ago(18) });
+        addEvent(base.id, pair[0], 12, "goal");
+        addEvent(base.id, pair[1], 31, "goal");
+        addEvent(base.id, pair[1], 40, "yellow");
+        addEvent(base.id, pair[0], 57, "goal");
+      } else if (round === 3 && i === 1) {
+        addMatch({ ...base, kickoff: ago(24), status: "first_half", periodStartedAt: ago(23) });
+        addEvent(base.id, pair[1], 9, "penalty");
+      } else if (round === 3) {
+        const nextHour = Math.ceil(now.getTime() / (60 * MIN)) * 60 * MIN;
+        addMatch({ ...base, kickoff: new Date(nextHour + (i - 1) * 60 * MIN).toISOString() });
+      } else {
+        addMatch({ ...base, kickoff: at((round - 3) * 7 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15) });
+      }
+    }
+    rotation.unshift(rotation.pop()!);
+  }
+
+  // Knockout: quarter-finals played, semi-finals drawn.
+  const winners: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [home, away] = [teamIds[i], teamIds[i + 4]];
+    const m = addMatch({ id: `cup-qf${i + 1}`, competitionId: "campus-cup", round: "Quarter-final", homeTeamId: home, awayTeamId: away, kickoff: at(-10 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" });
+    randomResult(m);
+    const goals = (team: string) => events.filter((e) => e.matchId === m.id && e.teamId === team && e.kind !== "yellow").length;
+    if (goals(home) === goals(away)) [m.homePens, m.awayPens] = [4, 3];
+    winners.push(goals(home) >= goals(away) ? home : away);
+  }
+  for (let i = 0; i < 2; i++) {
+    addMatch({ id: `cup-sf${i + 1}`, competitionId: "campus-cup", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
+  }
+
+  return {
+    competitions: [
+      { id: "faculty-league", name: "Faculty League", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "campus-cup", name: "Campus Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
+    ],
+    teams,
+    players,
+    matches,
+    events,
+    news: [
+      {
+        id: "cup-semi-finals-set",
+        title: "Campus Cup semi-finals are set",
+        body: "The four quarter-finals are done and the semi-final line-up is complete.\n\nBoth ties are played on the same afternoon. Level matches go straight to penalties, with no extra time.",
+        publishedAt: ago(5 * 60),
+      },
+      {
+        id: "league-reaches-halfway",
+        title: "Faculty League reaches the halfway point",
+        body: "Round 4 is under way, which leaves every faculty with three matches to play after today.\n\nThe table updates as soon as each match finishes.",
+        publishedAt: ago(26 * 60),
+      },
+      {
+        id: "squad-lists-published",
+        title: "Squad lists are now published",
+        body: "Registered players for all eight faculties are listed under More, then Players. Search by name or filter by team.\n\nIf a shirt number or level is wrong, tell your faculty sports representative.",
+        publishedAt: ago(9 * 24 * 60),
+      },
+    ],
+  };
+}
