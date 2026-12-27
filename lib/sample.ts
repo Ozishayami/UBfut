@@ -83,6 +83,8 @@ export function sampleLeague(now = new Date()): League {
   };
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MIN).toISOString();
 
+  const nextHour = Math.ceil(now.getTime() / (60 * MIN)) * 60 * MIN;
+
   // Round robin (circle method): 7 rounds, 3 played, the 4th under way now.
   const rotation = departmentIds.slice(1);
   for (let round = 0; round < 7; round++) {
@@ -109,7 +111,6 @@ export function sampleLeague(now = new Date()): League {
         addMatch({ ...base, kickoff: ago(24), status: "first_half", periodStartedAt: ago(23) });
         addEvent(base.id, pair[1], 9, "penalty");
       } else if (round === 3) {
-        const nextHour = Math.ceil(now.getTime() / (60 * MIN)) * 60 * MIN;
         addMatch({ ...base, kickoff: new Date(nextHour + (i - 1) * 60 * MIN).toISOString() });
       } else {
         addMatch({ ...base, kickoff: at((round - 3) * 7 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15) });
@@ -129,7 +130,7 @@ export function sampleLeague(now = new Date()): League {
     winners.push(goals(home) >= goals(away) ? home : away);
   }
   for (let i = 0; i < 2; i++) {
-    addMatch({ id: `cup-sf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
+    addMatch({ id: `cup-sf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: new Date(nextHour + (i + 2) * 60 * MIN).toISOString() });
   }
 
   // Last session's VC Cup, played to the final. The next is a session away.
@@ -177,7 +178,7 @@ export function sampleLeague(now = new Date()): League {
       {
         id: "cup-semi-finals-set",
         title: "Sophomore Cup semi-finals are set",
-        body: "The four quarter-finals are done and the semi-final line-up is complete.\n\nBoth ties are played on the same afternoon. Level matches go straight to penalties, with no extra time.",
+        body: "The four quarter-finals are done and the semi-final line-up is complete.\n\nBoth ties are played on the same day. Level matches go straight to penalties, with no extra time.",
         publishedAt: ago(5 * 60),
         tournamentId: "sophomore-cup",
       },

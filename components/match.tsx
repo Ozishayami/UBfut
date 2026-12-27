@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { clock, creditedTeam, isGoal, isLive, score, type Outcome } from "@/lib/football";
-import { formatDay, formatTime } from "@/lib/format";
+import { formatDay, formatTime, wrappable } from "@/lib/format";
 import type { League, Match, MatchEvent, Team } from "@/lib/types";
 
 export const teamOf = (league: League, id: string) => league.teams.find((t) => t.id === id)!;
@@ -83,6 +83,33 @@ export function MatchRow({ match, league, showDay }: { match: Match; league: Lea
           })}
         </span>
         <span className="match-meta">{competitionOf(league, match).name}, {match.round}<br />{pens ?? match.venue}</span>
+      </Link>
+    </li>
+  );
+}
+
+/** One match across a line: home side, time or score, away side. */
+export function MatchLine({ match, league }: { match: Match; league: League }) {
+  const s = score(match, league.events);
+  const live = isLive(match);
+  const played = match.status === "finished" || live;
+  const home = teamOf(league, match.homeTeamId);
+  const away = teamOf(league, match.awayTeamId);
+  const pens = pensText(match, league);
+  return (
+    <li>
+      <Link href={`/matches/${match.id}`} className="line">
+        <span className="line-team home">{wrappable(home.name)}</span>
+        <Badge team={home} />
+        <span className="line-mid">
+          {played && <b>{s.home}<span className="sr"> to </span><i aria-hidden="true">–</i>{s.away}</b>}
+          {match.status === "finished" ? <small>Full time</small> : <MatchState match={match} league={league} />}
+        </span>
+        <Badge team={away} />
+        <span className="line-team">{wrappable(away.name)}</span>
+        {live && <span className="line-stats home"><LiveStats match={match} league={league} teamId={home.id} /></span>}
+        {live && <span className="line-stats away"><LiveStats match={match} league={league} teamId={away.id} /></span>}
+        {pens && <small className="line-pens">{pens}</small>}
       </Link>
     </li>
   );

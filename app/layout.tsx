@@ -7,19 +7,21 @@ import "@fontsource-variable/sofia-sans-extra-condensed";
 import "./globals.css";
 import { Intro } from "@/components/intro";
 import { Nav, NavBar } from "@/components/nav";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import { usingSampleData } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: { default: "UBfut: University of Benin football", template: "%s | UBfut" },
   description: "Fixtures, live scores, tables, teams and registered players for football at the University of Benin.",
 };
-export const viewport: Viewport = { themeColor: "#4a1580", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#000000", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The intro script sets an attribute on <html> before React loads.
+    // The theme and intro scripts set attributes on <html> before React loads.
     <html lang="en" suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <Intro />
         <a className="skip" href="#main">Skip to content</a>
         <Suspense><SampleNotice /></Suspense>

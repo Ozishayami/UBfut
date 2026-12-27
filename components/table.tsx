@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { form, standings } from "@/lib/football";
+import { wrappable } from "@/lib/format";
 import type { Competition, League } from "@/lib/types";
 import { Badge, Form, teamOf } from "./match";
 
@@ -29,7 +30,7 @@ export function LeagueTable({ competition, league, compact }: { competition: Com
           return (
             <tr key={r.teamId}>
               <td>{i + 1}</td>
-              <th scope="row" className="grow"><Link href={`/teams/${team.id}`} className="side"><Badge team={team} /> <span>{team.name.replaceAll("/", "/\u200b")}</span></Link></th>
+              <th scope="row" className="grow"><Link href={`/teams/${team.id}`} className="side"><Badge team={team} /> <span>{wrappable(team.name)}</span></Link></th>
               <td>{r.played}</td>
               {!compact && <><td>{r.won}</td><td>{r.drawn}</td><td>{r.lost}</td></>}
               <td>{gd > 0 ? `+${gd}` : gd < 0 ? `−${-gd}` : 0}</td>

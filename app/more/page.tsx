@@ -8,6 +8,7 @@ const LINKS = [
   ["/players", "Players", "Search the registered players"],
   ["/fixtures", "Fixtures", "Everything still to be played"],
   ["/fixtures?show=results", "Results", "Every finished match"],
+  ["/settings", "Settings", "Switch between dark and light"],
   ["/admin", "Staff area", "Score matches and manage teams, players and news"],
 ] as const;
 

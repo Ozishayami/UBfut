@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { champion, clock, currentSession, form, hasMatches, runOf, score, sessionsOf, standings, topScorers } from "../lib/football";
+import { dayKey, dayLabel, isDay, matchesOn, openingDay, shiftDay } from "../lib/days";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
@@ -112,6 +113,30 @@ describe("hasMatches", () => {
     expect(hasMatches(league([match(), match({ id: "p", status: "postponed" })], []))).toBe(false);
     expect(hasMatches(league([match(), match({ id: "n", status: "scheduled" })], []))).toBe(true);
     expect(hasMatches(league([match({ status: "half_time" })], []))).toBe(true);
+  });
+});
+
+describe("days", () => {
+  const today = "2027-01-01";
+  const on = (id: string, kickoff: string, status: Match["status"] = "scheduled") => match({ id, kickoff, status });
+  it("uses the day in Benin City, and rejects dates that don't exist", () => {
+    expect(dayKey("2027-01-01T23:30:00Z")).toBe("2027-01-02");
+    expect(shiftDay("2027-02-28", 1)).toBe("2027-03-01");
+    expect(["2027-02-30", "2027-13-01", "x", undefined].map(isDay)).toEqual([false, false, false, false]);
+    expect(isDay(today)).toBe(true);
+    expect([-1, 0, 1].map((n) => dayLabel(shiftDay(today, n), today))).toEqual(["Yesterday", "Today", "Tomorrow"]);
+    expect(dayLabel("2027-01-03", today)).toMatch(/^Sun,? 3 Jan$/);
+  });
+  it("opens on today, else the next day with a match, else today", () => {
+    const later = on("l", "2027-01-09T15:00:00Z");
+    expect(openingDay(today, league([on("t", "2027-01-01T15:00:00Z"), later], []))).toBe(today);
+    expect(openingDay(today, league([on("p", "2026-12-20T15:00:00Z", "finished"), later], []))).toBe("2027-01-09");
+    expect(openingDay(today, league([], []))).toBe(today);
+  });
+  it("lists a late-starting live match under today", () => {
+    const l = league([on("y", "2026-12-31T15:00:00Z", "first_half")], []);
+    expect(matchesOn(today, today, l)).toHaveLength(1);
+    expect(matchesOn("2026-12-31", today, l)).toHaveLength(0);
   });
 });
 
