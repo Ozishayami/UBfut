@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LiveRefresh } from "@/components/live-refresh";
+import { Champions } from "@/components/champions";
 import { Badge, MatchRow, teamOf } from "@/components/match";
 import { Scorers } from "@/components/players";
 import { LeagueTable } from "@/components/table";
 import { getLeague } from "@/lib/data";
-import { byKickoff, champion, isLive, sessionsOf, topScorers } from "@/lib/football";
+import { byKickoff, champion, currentSession, isLive, sessionsOf, topScorers } from "@/lib/football";
 import { formatDay } from "@/lib/format";
 import type { Competition, League } from "@/lib/types";
 
@@ -20,27 +21,30 @@ export default async function TournamentPage({ params, searchParams }: PageProps
   const tournament = league.tournaments.find((t) => t.id === id);
   if (!tournament) notFound();
   const sessions = sessionsOf(id, league);
-  const session = sessions.find((c) => c.id === query.session) ?? sessions[0];
+  const session = sessions.find((c) => c.id === query.session) ?? currentSession(id, league);
   const news = league.news.filter((n) => n.tournamentId === id).slice(0, 5);
-  const winners = sessions.flatMap((c) => {
+  // The session on show already names its winners at the top.
+  const winners = sessions.filter((c) => c !== session).flatMap((c) => {
     const team = champion(c, league);
     return team ? [{ session: c, team: teamOf(league, team) }] : [];
   });
   return (
     <>
       <h1>{tournament.name}</h1>
-      {(tournament.played || tournament.openTo) && (
-        <dl className="facts">
-          {tournament.played && <div><dt>Played</dt><dd>{tournament.played}</dd></div>}
-          {tournament.openTo && <div><dt>Who can play</dt><dd>{tournament.openTo}</dd></div>}
-        </dl>
-      )}
-      {tournament.about && <div className="article about">{tournament.about.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>}
       {sessions.length > 1 && (
         <nav className="filters sessions" aria-label="Session">
           {sessions.map((c) => <Link key={c.id} href={`/tournaments/${id}?session=${c.id}`} scroll={false} aria-current={c === session ? "true" : undefined}>{c.name === tournament.name ? c.season : `${c.name} ${c.season}`}</Link>)}
         </nav>
       )}
+      {session && <Champions competition={session} league={league} current={session === currentSession(id, league)} />}
+      {(tournament.played || tournament.openTo || tournament.squadSize) && (
+        <dl className="facts">
+          {tournament.played && <div><dt>Played</dt><dd>{tournament.played}</dd></div>}
+          {tournament.openTo && <div><dt>Who can play</dt><dd>{tournament.openTo}</dd></div>}
+          {tournament.squadSize && <div><dt>Squad</dt><dd>{tournament.squadSize} players each</dd></div>}
+        </dl>
+      )}
+      {tournament.about && <div className="article about">{tournament.about.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>}
       {session ? <Session competition={session} league={league} /> : <p className="empty">{tournament.name} hasn’t started yet. Teams, fixtures and results will show here once it does.</p>}
       {(news.length > 0 || winners.length > 0) && (
         <div className="split even">
@@ -57,14 +61,16 @@ function Session({ competition, league }: { competition: Competition; league: Le
   const rounds = [...Map.groupBy(matches, (m) => m.round)];
   // Cups read latest round first; the final matters more than the opener.
   if (competition.format === "knockout") rounds.reverse();
+  const decided = champion(competition, league) !== null;
   return (
     <>
       {matches.some(isLive) && <LiveRefresh />}
       {competition.format === "league" && <section><h2>Table <span className="muted">{competition.season}</span></h2><LeagueTable competition={competition} league={league} /></section>}
       <div className="split">
         <div>
+          {decided && <h2 className="all">Every match</h2>}
           {rounds.map(([round, list]) => (
-            <section key={round}><h2>{round}</h2><ul className="list">{list.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>
+            <section key={round}>{decided ? <h3>{round}</h3> : <h2>{round}</h2>}<ul className="list">{list.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>
           ))}
           {!rounds.length && <section><h2>Matches</h2><p className="empty">No matches drawn yet.</p></section>}
         </div>

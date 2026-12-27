@@ -53,7 +53,7 @@ export async function queryLeague(sql: ISql): Promise<League> {
       from lineups l left join lineup_players p using (match_id, team_id)
       group by l.match_id, l.team_id`,
     sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
-    sql<Tournament[]>`select id, name, played, open_to, about from tournaments order by position`,
+    sql<Tournament[]>`select id, name, played, open_to, squad_size, about from tournaments order by position`,
   ]);
   return {
     tournaments: [...tournaments],

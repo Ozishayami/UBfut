@@ -9,6 +9,8 @@ export type Tournament = {
   /** How often it is played. */
   played: string;
   openTo: string;
+  /** Players each team may register for it, if there is a set number. */
+  squadSize: number | null;
   about: string;
 };
 /** One playing of a tournament, in one session. */

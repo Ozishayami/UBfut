@@ -1,3 +1,4 @@
+import { score } from "./football.ts";
 import { PERMANENT } from "./tournaments.ts";
 import type { EventKind, League, Match, MatchEvent, Player, Position } from "./types";
 
@@ -87,7 +88,7 @@ export function sampleLeague(now = new Date()): League {
       if (round % 2) pair.reverse();
       const base = {
         id: `league-r${round + 1}-${i + 1}`,
-        competitionId: "vc-cup-2026-27",
+        competitionId: "deans-cup-2026-27",
         round: `Round ${round + 1}`,
         homeTeamId: pair[0],
         awayTeamId: pair[1],
@@ -117,14 +118,28 @@ export function sampleLeague(now = new Date()): League {
   const winners: string[] = [];
   for (let i = 0; i < 4; i++) {
     const [home, away] = [teamIds[i], teamIds[i + 4]];
-    const m = addMatch({ id: `cup-qf${i + 1}`, competitionId: "deans-cup-2026-27", round: "Quarter-final", homeTeamId: home, awayTeamId: away, kickoff: at(-10 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" });
+    const m = addMatch({ id: `cup-qf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Quarter-final", homeTeamId: home, awayTeamId: away, kickoff: at(-10 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" });
     randomResult(m);
     const goals = (team: string) => events.filter((e) => e.matchId === m.id && e.teamId === team && e.kind !== "yellow").length;
     if (goals(home) === goals(away)) [m.homePens, m.awayPens] = [4, 3];
     winners.push(goals(home) >= goals(away) ? home : away);
   }
   for (let i = 0; i < 2; i++) {
-    addMatch({ id: `cup-sf${i + 1}`, competitionId: "deans-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
+    addMatch({ id: `cup-sf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
+  }
+
+  // Last session's VC Cup, played to the final. The next is a session away.
+  let left = teamIds;
+  for (const [round, id, daysAgo] of [["Quarter-final", "qf", 230], ["Semi-final", "sf", 223], ["Final", "final", 216]] as const) {
+    const through: string[] = [];
+    for (let i = 0; i < left.length; i += 2) {
+      const m = addMatch({ id: `vc-${id}${i / 2 + 1}`, competitionId: "vc-cup-2025-26", round, homeTeamId: left[i], awayTeamId: left[i + 1], kickoff: at(-daysAgo + i / 2), status: "finished" });
+      randomResult(m);
+      const s = score(m, events);
+      if (s.home === s.away) [m.homePens, m.awayPens] = [3, 4];
+      through.push(s.home > s.away ? m.homeTeamId : m.awayTeamId);
+    }
+    left = through;
   }
 
   // Squads list eleven starters first, in slot order, then three substitutes.
@@ -144,8 +159,9 @@ export function sampleLeague(now = new Date()): League {
   return {
     tournaments: PERMANENT,
     competitions: [
-      { id: "vc-cup-2026-27", tournamentId: "vc-cup", name: "VC Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
-      { id: "deans-cup-2026-27", tournamentId: "deans-cup", name: "Dean’s Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "vc-cup-2025-26", tournamentId: "vc-cup", name: "VC Cup", format: "knockout", season: "2025/26", halfMinutes: 45, teamIds },
+      { id: "deans-cup-2026-27", tournamentId: "deans-cup", name: "Dean’s Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", name: "Sophomore Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
     ],
     teams,
     players,
@@ -156,17 +172,17 @@ export function sampleLeague(now = new Date()): League {
     news: [
       {
         id: "cup-semi-finals-set",
-        title: "Dean’s Cup semi-finals are set",
+        title: "Sophomore Cup semi-finals are set",
         body: "The four quarter-finals are done and the semi-final line-up is complete.\n\nBoth ties are played on the same afternoon. Level matches go straight to penalties, with no extra time.",
         publishedAt: ago(5 * 60),
-        tournamentId: "deans-cup",
+        tournamentId: "sophomore-cup",
       },
       {
         id: "league-reaches-halfway",
-        title: "VC Cup reaches the halfway point",
+        title: "Dean’s Cup reaches the halfway point",
         body: "Round 4 is under way, which leaves every faculty with three matches to play after today.\n\nThe table updates as soon as each match finishes.",
         publishedAt: ago(26 * 60),
-        tournamentId: "vc-cup",
+        tournamentId: "deans-cup",
       },
       {
         id: "squad-lists-published",

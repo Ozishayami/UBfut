@@ -76,6 +76,20 @@ export function champion(competition: Competition, league: League): string | nul
 export const sessionsOf = (tournamentId: string, league: League) =>
   league.competitions.filter((c) => c.tournamentId === tournamentId).sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
 
+/**
+ * The session to open a tournament on: one still being played, else the last one
+ * won, so a cup between sessions shows its holders.
+ */
+export function currentSession(tournamentId: string, league: League) {
+  const sessions = sessionsOf(tournamentId, league);
+  const inPlay = (c: Competition) => league.matches.some((m) => m.competitionId === c.id && (isLive(m) || m.status === "scheduled" || m.status === "postponed"));
+  return sessions.find(inPlay) ?? sessions.find((c) => champion(c, league)) ?? sessions[0];
+}
+
+/** Every match a team finished in one session, first to last. */
+export const runOf = (teamId: string, competitionId: string, league: League) =>
+  league.matches.filter((m) => m.competitionId === competitionId && m.status === "finished" && (m.homeTeamId === teamId || m.awayTeamId === teamId)).sort(byKickoff);
+
 export type Outcome = "W" | "D" | "L";
 
 /** Last five results, oldest first. A shoot-out win counts as a draw. */

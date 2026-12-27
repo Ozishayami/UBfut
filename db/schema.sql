@@ -13,6 +13,7 @@ create table if not exists tournaments (
   name text not null unique,
   played text not null default '',
   open_to text not null default '',
+  squad_size int check (squad_size between 7 and 50),
   about text not null default '',
   position int generated always as identity
 );

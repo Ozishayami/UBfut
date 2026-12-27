@@ -286,3 +286,23 @@ button:disabled { opacity: .6; }
 .about { margin-top: 1rem; }
 .about + .empty, .facts + .empty { margin-top: 1rem; }
 .sessions { margin-top: 1.5rem; gap: .5rem; }
+
+/* Cup holders and their road to the final */
+.winners { display: flex; align-items: center; gap: 1rem; margin-top: 0; padding: 1.25rem; border-radius: 16px; background: var(--band); }
+.winners p { color: var(--on-band); font-weight: 600; }
+.winners h2 { margin: .15rem 0 0; font-size: 2.25rem; }
+.winners a { text-decoration: none; }
+.winners svg { flex: none; width: 3rem; margin-left: auto; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.road { position: relative; padding: .35rem 0; border-radius: 12px; background: var(--surface); }
+.road li { position: relative; }
+.road li::before { content: ""; position: absolute; z-index: 1; left: 1.25rem; top: 50%; width: .9rem; height: .9rem; border-radius: 50%; background: var(--accent); transform: translateY(-50%); }
+.road li::after { content: ""; position: absolute; left: 1.625rem; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.road li:first-child::after { top: 50%; }
+.road li:last-child::after { bottom: 50%; }
+.road li:last-child::before { left: 1.05rem; width: 1.3rem; height: 1.3rem; background: #fff; }
+.road a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem .75rem 3.25rem; text-decoration: none; }
+.road a:hover { background: var(--raised); }
+.road strong { font: 800 2rem/1 var(--display); white-space: nowrap; }
+.all { margin-top: 2rem; }
+.all + section { margin-top: 1rem; }
+section > h3 { margin-bottom: .5rem; }

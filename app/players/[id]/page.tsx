@@ -33,7 +33,7 @@ export default async function PlayerPage({ params }: PageProps<"/players/[id]">)
         <div><dt>Yellow cards</dt><dd>{count("yellow")}</dd></div>
         <div><dt>Red cards</dt><dd>{count("red")}</dd></div>
       </dl>
-      <section><h2>Scored in</h2>{scoredIn.length ? <ul className="list">{scoredIn.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul> : <p className="empty">No goals yet this season.</p>}</section>
+      <section><h2>Scored in</h2>{scoredIn.length ? <ul className="list">{scoredIn.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul> : <p className="empty">No goals yet.</p>}</section>
     </>
   );
 }

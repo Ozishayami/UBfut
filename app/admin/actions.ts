@@ -270,6 +270,7 @@ const tournamentDetails = (form: FormData) => ({
   name: text(form, "name", "Name", 60),
   played: optional(form, "played", "How often it’s played", 80),
   openTo: optional(form, "openTo", "Who can play", 120),
+  squadSize: String(form.get("squadSize") ?? "").trim() ? whole(form, "squadSize", "Players in each squad", 7, 50) : null,
   about: optional(form, "about", "About", 5_000),
 });
 export async function addTournament(_: Result, form: FormData) {
