@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: { default: "UBfut: University of Benin football", template: "%s | UBfut" },
   description: "Fixtures, live scores, tables, teams and registered players for football at the University of Benin.",
 };
-export const viewport: Viewport = { themeColor: "#141414", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#4a1580", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
