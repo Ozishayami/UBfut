@@ -34,7 +34,7 @@ main { padding-bottom: 7rem; }
 section { margin-top: 2rem; }
 section > h2, .head { margin-bottom: .75rem; }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-.head a, .board-foot a { font-weight: 600; text-underline-offset: 3px; }
+.head a { font-weight: 600; text-underline-offset: 3px; }
 .empty { background: var(--surface); border-radius: 12px; padding: 1.25rem; }
 .empty button, .search button, .action button, .quiet { font: inherit; font-weight: 700; border: 0; border-radius: 8px; background: var(--green); color: #101510; padding: .6rem 1.1rem; min-height: 44px; cursor: pointer; }
 
@@ -59,7 +59,7 @@ section > h2, .head { margin-bottom: .75rem; }
 /* Scoreboard */
 .board { background: var(--surface); margin: 1rem 0 0; border-radius: 16px; padding: 1.25rem; }
 .board-top, .board-foot { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; color: var(--muted); }
-.board-foot a, .board-state { color: #fff; font-weight: 600; }
+.board-state { color: #fff; font-weight: 600; }
 .board-main { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .75rem; margin: 1.25rem 0; }
 .board-team { display: grid; justify-items: center; gap: .6rem; text-align: center; font: 700 1.5rem/1 var(--display); }
 .board-score { font: 900 clamp(5rem, 19vw, 10rem)/.8 var(--display); display: flex; align-items: center; gap: .14em; }
@@ -261,3 +261,11 @@ button:disabled { opacity: .6; }
 @keyframes intro-line { from { transform: scaleX(0); transform-origin: left; } to { transform: none; transform-origin: left; } }
 @keyframes intro-roll { from { transform: translateX(-60vw); } }
 @keyframes intro-word { from { opacity: 0; transform: translateY(.75rem); } }
+
+/* Live matches in a list */
+.live-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .75rem; padding: .15rem 0 0 2.6rem; font-size: .9375rem; line-height: 1.35; }
+.live-cards { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; }
+@media (min-width: 24.01rem) { .live-goal { white-space: nowrap; } }
+.head:has(> h1) { margin: 1.5rem 0 0; }
+.head > h1 { margin: 0; }
+.head:has(> h1) + section { margin-top: 1.25rem; }

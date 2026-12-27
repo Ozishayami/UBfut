@@ -38,6 +38,26 @@ export function pensText(match: Match, league: League) {
   return `${winner.name} won ${Math.max(match.homePens, match.awayPens)}–${Math.min(match.homePens, match.awayPens)} on penalties`;
 }
 
+/** A side's scorers and cards so far, shown under its name while the match is live. */
+function LiveStats({ match, league, teamId }: { match: Match; league: League; teamId: string }) {
+  const events = league.events.filter((e) => e.matchId === match.id).sort((a, b) => a.minute - b.minute);
+  const goals = events.filter((e) => isGoal(e) && creditedTeam(match, e) === teamId);
+  const cards = (["yellow", "red"] as const)
+    .map((kind) => ({ kind, count: events.filter((e) => e.kind === kind && e.teamId === teamId).length }))
+    .filter((c) => c.count > 0);
+  if (!goals.length && !cards.length) return null;
+  return (
+    <span className="live-stats">
+      {goals.map((e) => <span key={e.id} className="live-goal">{eventText(e, league)} {e.minute}&#39;</span>)}
+      {cards.map((c) => (
+        <span key={c.kind} className="live-cards">
+          <span className={`mark-card ${c.kind}`} aria-hidden="true" />{c.count}<span className="sr"> {c.kind} {c.count === 1 ? "card" : "cards"}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function MatchRow({ match, league, showDay }: { match: Match; league: League; showDay?: boolean }) {
   const s = score(match, league.events);
   const played = match.status === "finished" || isLive(match);
@@ -53,8 +73,9 @@ export function MatchRow({ match, league, showDay }: { match: Match; league: Lea
           {([[match.homeTeamId, s.home], [match.awayTeamId, s.away]] as const).map(([id, goals]) => {
             const team = teamOf(league, id);
             return (
-              <span className="side" key={id}>
-                <Badge team={team} /> <span>{team.name}</span> {played && <b>{goals}</b>}
+              <span key={id}>
+                <span className="side"><Badge team={team} /> <span>{team.name}</span> {played && <b>{goals}</b>}</span>
+                {isLive(match) && <LiveStats match={match} league={league} teamId={id} />}
               </span>
             );
           })}
@@ -106,7 +127,7 @@ export function eventText(e: MatchEvent, league: League) {
   return `${nameOf(e.playerId, league)}${KIND[e.kind]}`;
 }
 
-export function Scoreboard({ match, league, link }: { match: Match; league: League; link?: boolean }) {
+export function Scoreboard({ match, league }: { match: Match; league: League }) {
   const home = teamOf(league, match.homeTeamId);
   const away = teamOf(league, match.awayTeamId);
   const s = score(match, league.events);
@@ -141,7 +162,6 @@ export function Scoreboard({ match, league, link }: { match: Match; league: Leag
       )}
       <p className="board-foot">
         <span>{formatDay(match.kickoff)}, {match.venue}</span>
-        {link && <Link href={`/matches/${match.id}`}>Match details</Link>}
       </p>
     </section>
   );
