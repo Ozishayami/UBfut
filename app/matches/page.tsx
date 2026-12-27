@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/live-refresh";
 import { MatchDays, MatchRow } from "@/components/match";
 import { getLeague } from "@/lib/data";
 import { byKickoff, isLive } from "@/lib/football";
+
+export const metadata: Metadata = { title: "Matches" };
 
 const UPCOMING = 12;
 

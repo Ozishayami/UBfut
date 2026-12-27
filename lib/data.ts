@@ -8,7 +8,8 @@ import type { Competition, League, Lineup, Match, MatchEvent, NewsItem, Player, 
 export const usingSampleData = () => !process.env.DATABASE_URL;
 
 const TTL = 5_000;
-let cached: { at: number; league: Promise<League> } | undefined;
+// On globalThis because pages and route handlers are bundled apart, and a write must clear it for both.
+const cache = globalThis as { ubfutLeague?: { at: number; league: Promise<League> } };
 
 /**
  * The whole season. Small enough (a few hundred rows) to load at once; shared
@@ -17,29 +18,30 @@ let cached: { at: number; league: Promise<League> } | undefined;
 export async function getLeague(): Promise<League> {
   await connection();
   if (usingSampleData()) return sampleLeague();
+  const cached = cache.ubfutLeague;
   if (cached && Date.now() - cached.at < TTL) return cached.league;
   const entry = { at: Date.now(), league: queryLeague(getSql()) };
-  cached = entry;
+  cache.ubfutLeague = entry;
   entry.league.catch(() => {
-    if (cached === entry) cached = undefined;
+    if (cache.ubfutLeague === entry) cache.ubfutLeague = undefined;
   });
   return entry.league;
 }
 
 /** Call after a write so this server shows it at once; others catch up within TTL. */
 export function forgetLeague() {
-  cached = undefined;
+  cache.ubfutLeague = undefined;
 }
 
 /** Uncached read; pass a transaction to see the season as that transaction does. */
 export async function queryLeague(sql: ISql): Promise<League> {
   const [competitions, teams, players, matches, events, news, lineups, substitutions, tournaments] = await Promise.all([
     sql<Competition[]>`
-      select c.id, c.tournament_id, c.name, c.format, c.season, c.half_minutes,
+      select c.id, c.tournament_id, c.faculty_id, c.name, c.format, c.season, c.half_minutes,
         coalesce(array_agg(ct.team_id) filter (where ct.team_id is not null), '{}') as team_ids
       from competitions c left join competition_teams ct on ct.competition_id = c.id
       group by c.id order by c.format, c.name`,
-    sql<Team[]>`select id, name, code, color from teams order by name`,
+    sql<Team[]>`select id, name, code, color, faculty_id from teams order by name`,
     sql<Player[]>`select id, team_id, name, shirt_number, position, level from players order by shirt_number`,
     sql<(Omit<Match, "kickoff" | "periodStartedAt"> & { kickoff: Date; periodStartedAt: Date | null })[]>`
       select id, competition_id, round, home_team_id, away_team_id, kickoff, venue, status, period_started_at, home_pens, away_pens
@@ -53,7 +55,7 @@ export async function queryLeague(sql: ISql): Promise<League> {
       from lineups l left join lineup_players p using (match_id, team_id)
       group by l.match_id, l.team_id`,
     sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
-    sql<Tournament[]>`select id, name, played, open_to, squad_size, about from tournaments order by position`,
+    sql<Tournament[]>`select id, name, played, open_to, per_faculty, squad_size, about from tournaments order by position`,
   ]);
   return {
     tournaments: [...tournaments],

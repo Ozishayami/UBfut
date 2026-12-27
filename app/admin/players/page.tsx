@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { fullName } from "@/components/match";
 import { requireStaff } from "@/lib/auth";
+import { TeamOptions } from "@/components/team-options";
 import { getLeague } from "@/lib/data";
 import { POSITIONS } from "@/lib/format";
 import { addPlayer, removePlayer } from "../actions";
@@ -19,9 +21,10 @@ export default async function ManagePlayers() {
           <h2>Registered</h2>
           {league.teams.map((t) => {
             const squad = league.players.filter((p) => p.teamId === t.id);
+            if (!squad.length) return null;
             return (
               <details key={t.id} className="fold">
-                <summary>{t.name} <span className="muted">{squad.length}</span></summary>
+                <summary>{fullName(t, league)} <span className="muted">{squad.length}</span></summary>
                 <ul className="list">{squad.map((p) => (
                   <li key={p.id} className="event">
                     <span className="shirt">{p.shirtNumber}</span>
@@ -32,13 +35,13 @@ export default async function ManagePlayers() {
               </details>
             );
           })}
-          {!league.teams.length && <p className="empty">Add a team first, under Teams.</p>}
+          {!league.players.length && <p className="empty">No players registered yet.</p>}
         </section>
         <section>
           <h2>Register player</h2>
           <ActionForm action={addPlayer} submit="Register player" className="stack">
             <label>Full name<input name="name" required autoComplete="off" /></label>
-            <label>Team<select name="teamId" required defaultValue=""><option value="" disabled>Choose</option>{league.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+            <label>Team<select name="teamId" required defaultValue=""><option value="" disabled>Choose</option><TeamOptions league={league} /></select></label>
             <label>Shirt number<input type="number" name="shirtNumber" min={1} max={99} required /></label>
             <label>Position<select name="position">{Object.entries(POSITIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label>Level<select name="level">{[100, 200, 300, 400, 500, 600, 700, 800, 900].map((l) => <option key={l}>{l}</option>)}</select></label>

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "../lib/password.ts";
+import { defaultTeams } from "../lib/faculties.ts";
 import { PERMANENT } from "../lib/tournaments.ts";
 import { sampleLeague } from "../lib/sample.ts";
 
@@ -13,6 +14,8 @@ try {
 } catch {
   // No .env.local; use the environment as is.
 }
+// Faculties first: departments refer to them.
+const byFaculty = (teams) => [...teams].sort((a, b) => Number(!!a.facultyId) - Number(!!b.facultyId));
 const command = process.argv[2];
 if (!["setup", "seed", "staff"].includes(command)) throw new Error("Usage: node scripts/db.mjs setup|seed|staff");
 if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL in .env.local first");
@@ -23,6 +26,9 @@ try {
     await sql.unsafe(await readFile(new URL("../db/schema.sql", import.meta.url), "utf8"));
     // One at a time, so display order follows the list.
     for (const t of PERMANENT) await sql`insert into tournaments ${sql(t)} on conflict do nothing`;
+    // Only into an empty table, so teams staff rename or remove stay that way.
+    const [{ count }] = await sql`select count(*)::int as count from teams`;
+    if (!count) await sql`insert into teams ${sql(byFaculty(defaultTeams()))}`;
     console.log("Tables are ready.");
   } else if (command === "staff") {
     const email = process.argv[3]?.trim().toLowerCase();
@@ -37,12 +43,12 @@ try {
     await sql`delete from sessions where staff_id = ${id}`;
     console.log(`${email} can sign in at /admin with this password (shown once): ${password}`);
   } else {
-    const [{ count }] = await sql`select count(*)::int as count from teams`;
-    if (count) throw new Error("The database already has teams in it; not adding sample data.");
+    const [{ count }] = await sql`select count(*)::int as count from competitions`;
+    if (count) throw new Error("The database already has tournaments under way; not adding sample data.");
     const s = sampleLeague();
     await sql.begin(async (tx) => {
-      await tx`insert into teams ${tx(s.teams)}`;
-      await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "name", "format", "season", "halfMinutes")}`;
+      await tx`insert into teams ${tx(byFaculty(s.teams))} on conflict do nothing`;
+      await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "facultyId", "name", "format", "season", "halfMinutes")}`;
       await tx`insert into competition_teams ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId }))))}`;
       await tx`insert into players ${tx(s.players)}`;
       await tx`insert into matches ${tx(s.matches)}`;
@@ -56,7 +62,7 @@ try {
       await tx`insert into substitutions ${tx(s.substitutions)}`;
       await tx`insert into news ${tx(s.news)}`;
     });
-    console.log(`Added ${s.teams.length} teams, ${s.players.length} players and ${s.matches.length} matches.`);
+    console.log(`Added ${s.players.length} players and ${s.matches.length} matches.`);
   }
 } finally {
   await sql.end();

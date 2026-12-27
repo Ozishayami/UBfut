@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, Form } from "@/components/match";
 import { getLeague } from "@/lib/data";
-import { form } from "@/lib/football";
+import { departmentsOf, facultiesOf, form } from "@/lib/football";
 
 export const metadata: Metadata = { title: "Teams" };
 
 export default async function Teams() {
   const league = await getLeague();
-  const teams = [...league.teams].sort((a, b) => a.name.localeCompare(b.name));
+  const teams = facultiesOf(league);
   return (
     <>
       <h1>Teams</h1>
@@ -18,8 +18,8 @@ export default async function Teams() {
           <li key={t.id}>
             <Link href={`/teams/${t.id}`} className="team">
               <Badge team={t} large />
-              <span><b>{t.name}</b><small>{league.players.filter((p) => p.teamId === t.id).length} registered players</small></span>
-              <Form results={form(t.id, league)} />
+              <span><b>{t.name}</b><small>{departmentsOf(t.id, league).length || "No"} departments</small></span>
+              {form(t.id, league).length > 0 && <Form results={form(t.id, league)} />}
             </Link>
           </li>
         ))}

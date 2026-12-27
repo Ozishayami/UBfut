@@ -5,17 +5,23 @@ import { ActionForm } from "@/components/action-form";
 import { TournamentFields } from "@/components/tournament-fields";
 import { requireStaff } from "@/lib/auth";
 import { getLeague } from "@/lib/data";
-import { sessionsOf } from "@/lib/football";
+import { departmentsOf, facultiesOf, sessionsOf } from "@/lib/football";
+import type { Team } from "@/lib/types";
 import { addSession, saveTournament } from "../../actions";
 
 export const metadata: Metadata = { title: "Manage tournament" };
 
-export default async function ManageTournament({ params }: PageProps<"/admin/tournaments/[id]">) {
+const Checks = ({ teams, checked }: { teams: Team[]; checked?: boolean }) =>
+  teams.map((t) => <label key={t.id} className="check"><input type="checkbox" name="teamIds" value={t.id} defaultChecked={checked} /> {t.name}</label>);
+
+export default async function ManageTournament({ params, searchParams }: PageProps<"/admin/tournaments/[id]">) {
   await requireStaff();
-  const [league, { id }] = await Promise.all([getLeague(), params]);
+  const [league, { id }, query] = await Promise.all([getLeague(), params, searchParams]);
   const tournament = league.tournaments.find((t) => t.id === id);
   if (!tournament) notFound();
-  const sessions = sessionsOf(id, league);
+  const faculties = facultiesOf(league);
+  const faculty = tournament.perFaculty ? faculties.find((f) => f.id === query.faculty) : undefined;
+  const sessions = sessionsOf(id, league, faculty?.id);
   return (
     <>
       <h1>{tournament.name}</h1>
@@ -29,21 +35,34 @@ export default async function ManageTournament({ params }: PageProps<"/admin/tou
           <p className="muted">Anything left blank isn’t shown.</p>
         </section>
         <section>
-          <h2>Add a session</h2>
-          {league.teams.length < 2 ? <p className="empty">Add at least two teams first. <Link href="/admin/teams">Teams</Link></p> : (
-            <ActionForm action={addSession} submit="Add session" className="stack">
+          <h2>{faculty ? `Add a session for ${faculty.name}` : "Add a session"}</h2>
+          {tournament.perFaculty && !faculty ? (
+            <>
+              <p className="muted">Each faculty has its own. Choose one.</p>
+              <ul className="list more">{faculties.map((f) => <li key={f.id}><Link href={`/admin/tournaments/${id}?faculty=${f.id}`}>{f.name}</Link></li>)}</ul>
+            </>
+          ) : (
+            <ActionForm key={faculty?.id} action={addSession} submit="Add session" className="stack">
               <input type="hidden" name="tournamentId" value={id} />
+              {faculty && <input type="hidden" name="facultyId" value={faculty.id} />}
               <label>Session<input name="season" required maxLength={20} placeholder="2026/27" /></label>
-              <label>Name, if different<input name="name" maxLength={60} placeholder={tournament.name} /></label>
+              <label>Name, if different<input name="name" maxLength={60} placeholder={faculty ? `${faculty.name} ${tournament.name}` : tournament.name} /></label>
               <label>Format<select name="format"><option value="league">League table</option><option value="knockout">Knockout</option></select></label>
               <label>Minutes per half<input type="number" name="halfMinutes" min={5} max={45} defaultValue={45} required /></label>
-              <fieldset><legend>Teams taking part</legend>{league.teams.map((t) => <label key={t.id} className="check"><input type="checkbox" name="teamIds" value={t.id} /> {t.name}</label>)}</fieldset>
+              <fieldset>
+                <legend>Teams taking part</legend>
+                <Checks teams={faculty ? departmentsOf(faculty.id, league) : faculties} checked={!!faculty} />
+                {!faculty && faculties.map((f) => {
+                  const departments = departmentsOf(f.id, league);
+                  return departments.length > 0 && <details key={f.id}><summary>{f.name} departments</summary><Checks teams={departments} /></details>;
+                })}
+              </fieldset>
             </ActionForm>
           )}
-          <p className="muted">{sessions.length ? `Already added: ${sessions.map((c) => `${c.name} ${c.season}`).join(", ")}.` : "No sessions yet."}</p>
+          {!(tournament.perFaculty && !faculty) && <p className="muted">{sessions.length ? `Already added: ${sessions.map((c) => `${c.name} ${c.season}`).join(", ")}.` : "No sessions yet."}</p>}
         </section>
       </div>
-      <p className="back"><Link href="/admin/tournaments">All tournaments</Link></p>
+      <p className="back"><Link href={faculty ? `/admin/tournaments/${id}` : "/admin/tournaments"}>{faculty ? "All faculties" : "All tournaments"}</Link></p>
     </>
   );
 }

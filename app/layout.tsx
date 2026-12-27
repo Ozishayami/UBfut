@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense><SampleNotice /></Suspense>
         <header className="top">
           <div className="wrap top-row">
-            <Link href="/" className="brand">UBfut <span>University of Benin</span></Link>
+            <Link href="/" prefetch={false} className="brand">UBfut <span>University of Benin</span></Link>
             <Suspense fallback={<NavBar path={null} />}><Nav /></Suspense>
           </div>
         </header>

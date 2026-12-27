@@ -9,6 +9,8 @@ export type Tournament = {
   /** How often it is played. */
   played: string;
   openTo: string;
+  /** Every faculty runs its own, between its departments. */
+  perFaculty: boolean;
   /** Players each team may register for it, if there is a set number. */
   squadSize: number | null;
   about: string;
@@ -17,6 +19,8 @@ export type Tournament = {
 export type Competition = {
   id: string;
   tournamentId: string;
+  /** Set when the tournament is run separately by each faculty. */
+  facultyId: string | null;
   name: string;
   format: "league" | "knockout";
   season: string;
@@ -24,7 +28,8 @@ export type Competition = {
   halfMinutes: number;
   teamIds: string[];
 };
-export type Team = { id: string; name: string; code: string; color: string };
+/** A faculty side, or a department side when it belongs to a faculty. */
+export type Team = { id: string; name: string; code: string; color: string; facultyId: string | null };
 export type Player = {
   id: string;
   teamId: string;

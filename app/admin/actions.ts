@@ -248,17 +248,48 @@ export async function removePlayer(_: Result, form: FormData) {
   });
 }
 
+function teamDetails(form: FormData) {
+  const name = text(form, "name", "Name", 60);
+  const code = text(form, "code", "Short code").toUpperCase();
+  if (!/^[A-Z0-9]{2,4}$/.test(code)) throw new Invalid("The short code is 2 to 4 letters, such as ENG.");
+  const color = String(form.get("color"));
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Invalid("Choose a team colour.");
+  return { name, code, color };
+}
 export async function addTeam(_: Result, form: FormData) {
   return write(async () => {
     const sql = getSql();
-    const name = text(form, "name", "Name", 60);
-    const code = text(form, "code", "Short code").toUpperCase();
-    if (!/^[A-Z0-9]{2,4}$/.test(code)) throw new Invalid("The short code is 2 to 4 letters, such as ENG.");
-    const color = String(form.get("color"));
-    if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Invalid("Choose a team colour.");
-    await sql`insert into teams ${sql({ id: slug(name), name, code, color })}`;
-    return `${name} added.`;
+    const details = teamDetails(form);
+    const facultyId = String(form.get("facultyId") ?? "") || null;
+    if (facultyId && !(await sql`select 1 from teams where id = ${facultyId} and faculty_id is null`).length) throw new Invalid("That faculty no longer exists.");
+    await sql`insert into teams ${sql({ id: slug(facultyId ? `${facultyId} ${details.name}` : details.name), ...details, facultyId })}`;
+    return `${details.name} added.`;
   });
+}
+export async function saveTeam(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const rows = await sql`update teams set ${sql(teamDetails(form))} where id = ${String(form.get("id"))} returning id`;
+    if (!rows.length) throw new Invalid("That team no longer exists.");
+    return "Details saved.";
+  });
+}
+export async function removeTeam(_: Result, form: FormData) {
+  const result = await write(async () => {
+    const sql = getSql();
+    const id = String(form.get("id"));
+    const [used] = await sql`
+      select exists(select 1 from players where team_id = ${id}) as players,
+        exists(select 1 from competition_teams where team_id = ${id}) or exists(select 1 from competitions where faculty_id = ${id}) as entered,
+        exists(select 1 from teams where faculty_id = ${id}) as departments`;
+    if (used.departments) throw new Invalid("Remove this faculty’s departments first.");
+    if (used.players) throw new Invalid("Remove this team’s players first.");
+    if (used.entered) throw new Invalid("This team has been entered in a tournament, so it can’t be removed.");
+    await sql`delete from teams where id = ${id}`;
+    return "Team removed.";
+  });
+  if (result?.done) redirect("/admin/teams");
+  return result;
 }
 /** Free text that may be left blank. */
 function optional(form: FormData, key: string, label: string, max: number) {
@@ -277,7 +308,7 @@ export async function addTournament(_: Result, form: FormData) {
   return write(async () => {
     const sql = getSql();
     const details = tournamentDetails(form);
-    await sql`insert into tournaments ${sql({ id: slug(details.name), ...details })}`;
+    await sql`insert into tournaments ${sql({ id: slug(details.name), ...details, perFaculty: form.get("perFaculty") === "on" })}`;
     return `${details.name} added.`;
   });
 }
@@ -292,14 +323,18 @@ export async function saveTournament(_: Result, form: FormData) {
 export async function addSession(_: Result, form: FormData) {
   return write(async () => {
     const sql = getSql();
-    const [tournament] = await sql`select id, name from tournaments where id = ${String(form.get("tournamentId"))}`;
+    const [tournament] = await sql`select id, name, per_faculty from tournaments where id = ${String(form.get("tournamentId"))}`;
     if (!tournament) throw new Invalid("That tournament no longer exists.");
-    const name = optional(form, "name", "Name", 60) || tournament.name;
+    const facultyId = tournament.perFaculty ? text(form, "facultyId", "Faculty") : null;
+    const [faculty] = facultyId ? await sql`select name from teams where id = ${facultyId} and faculty_id is null` : [];
+    if (facultyId && !faculty) throw new Invalid("That faculty no longer exists.");
+    const name = optional(form, "name", "Name", 60) || (faculty ? `${faculty.name} ${tournament.name}` : tournament.name);
     const season = text(form, "season", "Session", 20);
     const teamIds = form.getAll("teamIds").map(String);
     if (teamIds.length < 2) throw new Invalid("Choose at least two teams.");
+    if (facultyId && (await sql`select id from teams where faculty_id = ${facultyId} and id in ${sql(teamIds)}`).length !== teamIds.length) throw new Invalid("Every team must be a department of this faculty.");
     const id = slug(`${name} ${season}`);
-    const row = { id, tournamentId: tournament.id, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45) };
+    const row = { id, tournamentId: tournament.id, facultyId, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45) };
     await sql.begin(async (tx) => {
       await tx`insert into competitions ${tx(row)}`;
       await tx`insert into competition_teams ${tx(teamIds.map((teamId) => ({ competitionId: id, teamId })))}`;

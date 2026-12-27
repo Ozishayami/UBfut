@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MatchRow, teamOf } from "@/components/match";
+import { fullName, MatchRow, teamOf } from "@/components/match";
 import { getLeague } from "@/lib/data";
 import { byKickoff } from "@/lib/football";
 import { POSITIONS } from "@/lib/format";
@@ -26,7 +26,7 @@ export default async function PlayerPage({ params }: PageProps<"/players/[id]">)
         <h1>{player.name}</h1>
       </div>
       <dl className="facts">
-        <div><dt>Team</dt><dd><Link href={`/teams/${team.id}`}>{team.name}</Link></dd></div>
+        <div><dt>Team</dt><dd><Link href={`/teams/${team.id}`}>{fullName(team, league)}</Link></dd></div>
         <div><dt>Position</dt><dd>{POSITIONS[player.position]}</dd></div>
         <div><dt>Level</dt><dd>{player.level}</dd></div>
         <div><dt>Goals</dt><dd>{count("goal", "penalty")}</dd></div>

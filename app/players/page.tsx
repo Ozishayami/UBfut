@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import { PlayerList } from "@/components/players";
+import { TeamOptions } from "@/components/team-options";
 import { getLeague } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Registered players" };
@@ -23,7 +24,7 @@ export default async function Players({ searchParams }: PageProps<"/players">) {
         <label>Team
           <select name="team" defaultValue={teamId}>
             <option value="">All teams</option>
-            {league.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <TeamOptions league={league} withPlayers />
           </select>
         </label>
         <button type="submit">Search</button>

@@ -4,6 +4,8 @@ import { formatDay, formatTime } from "@/lib/format";
 import type { League, Match, MatchEvent, Team } from "@/lib/types";
 
 export const teamOf = (league: League, id: string) => league.teams.find((t) => t.id === id)!;
+/** Names a department's faculty too, for places where the team stands alone. */
+export const fullName = (team: Team, league: League) => (team.facultyId ? `${team.name}, ${teamOf(league, team.facultyId).name}` : team.name);
 export const competitionOf = (league: League, m: Match) => league.competitions.find((c) => c.id === m.competitionId)!;
 
 export function Badge({ team, large }: { team: Team; large?: boolean }) {

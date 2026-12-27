@@ -1,3 +1,4 @@
+import { defaultTeams } from "./faculties.ts";
 import { score } from "./football.ts";
 import { PERMANENT } from "./tournaments.ts";
 import type { EventKind, League, Match, MatchEvent, Player, Position } from "./types";
@@ -5,19 +6,11 @@ import type { EventKind, League, Match, MatchEvent, Player, Position } from "./t
 // Invented season used until DATABASE_URL is set, and by `npm run db:seed`.
 // Faculties are real; every player, fixture and result here is made up.
 
-const TEAMS = [
-  ["engineering", "Engineering", "ENG", "#1f5fbf"],
-  ["law", "Law", "LAW", "#20262e"],
-  ["medicine", "Medicine", "MED", "#a3262a"],
-  ["social-sciences", "Social Sciences", "SSC", "#0b7a6f"],
-  ["management-sciences", "Management Sciences", "MGT", "#a85a08"],
-  ["agriculture", "Agriculture", "AGR", "#3d7a1f"],
-  ["arts", "Arts", "ART", "#a62a78"],
-  ["life-sciences", "Life Sciences", "LSC", "#5a4fc4"],
-] as const;
+/** Eight faculties and eight Engineering departments have squads; the rest are listed without players. */
+const FACULTY_SIDES = ["engineering", "law", "medicine", "social-sciences", "management-sciences", "agriculture", "arts", "life-sciences"];
 
 const FIRST = ["Osaze", "Efosa", "Chidi", "Tunde", "Ọsagie", "Emeka", "Ibrahim", "Nosa", "Kelechi", "Femi", "Uyi", "Tega", "Aminu", "Eghosa", "Ifeanyi", "Segun", "Oghenero", "Imade"];
-const LAST = ["Igbinedo", "Okafor", "Adewale", "Ẹhigie", "Omoregie", "Eze", "Bello", "Aigbe", "Nwosu", "Ogunleye", "Osadolor", "Efe", "Musa", "Idahosa", "Uche", "Balogun", "Oghogho"];
+const LAST = ["Igbinedo", "Okafor", "Adewale", "Ẹhigie", "Omoregie", "Eze", "Bello", "Aigbe", "Nwosu", "Ogunleye", "Osadolor", "Efe", "Musa", "Idahosa", "Uche", "Balogun", "Oghogho", "Iyamu", "Danjuma"];
 const SQUAD: Position[] = ["GK", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "FW", "FW", "FW", "GK", "MF", "DF"];
 const VENUES = ["Main Bowl, Ugbowo", "Sports Complex, Ugbowo", "Ekehuan Campus Pitch"];
 
@@ -25,15 +18,17 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
 export function sampleLeague(now = new Date()): League {
-  const teams = TEAMS.map(([id, name, code, color]) => ({ id, name, code, color }));
-  const teamIds = teams.map((t) => t.id as string);
+  const teams = defaultTeams();
+  const teamIds = FACULTY_SIDES;
+  const departmentIds = teams.filter((t) => t.facultyId === "engineering").slice(0, 8).map((t) => t.id);
+  const sides = [...teamIds, ...departmentIds];
 
-  const players: Player[] = teams.flatMap((team, t) =>
+  const players: Player[] = sides.flatMap((teamId, t) =>
     SQUAD.map((position, i) => {
       const n = t * SQUAD.length + i;
       return {
-        id: `${team.id}-${i + 1}`,
-        teamId: team.id,
+        id: `${teamId}-${i + 1}`,
+        teamId,
         name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`,
         shirtNumber: i + 1,
         position,
@@ -41,6 +36,15 @@ export function sampleLeague(now = new Date()): League {
       };
     }),
   );
+  // Each faculty's Sophomore Cup squad wears 21 up, and is all 200 level.
+  const SOPHOMORE = 20;
+  for (const teamId of teamIds)
+    for (const [i, position] of SQUAD.entries()) {
+      const n = players.length;
+      const shirtNumber = SOPHOMORE + i + 1;
+      players.push({ id: `${teamId}-${shirtNumber}`, teamId, name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`, shirtNumber, position, level: 200 });
+    }
+  const offset = (matchId: string) => (matchId.startsWith("cup-") ? SOPHOMORE : 0);
 
   let state = 20;
   const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
@@ -50,7 +54,7 @@ export function sampleLeague(now = new Date()): League {
   const addEvent = (matchId: string, teamId: string, minute: number, kind: EventKind) => {
     const forwardIndex = kind === "own_goal" ? 2 : kind === "yellow" ? 5 : random() < 0.65 ? 8 : 6;
     const shirt = forwardIndex + Math.floor(random() * (kind === "goal" && forwardIndex === 8 ? 3 : 2)) + 1;
-    events.push({ id: `${matchId}-${events.length}`, matchId, teamId, playerId: `${teamId}-${shirt}`, minute, kind });
+    events.push({ id: `${matchId}-${events.length}`, matchId, teamId, playerId: `${teamId}-${shirt + offset(matchId)}`, minute, kind });
   };
   const addMatch = (m: Pick<Match, "id" | "competitionId" | "round" | "homeTeamId" | "awayTeamId"> & Partial<Match> & { kickoff: string }) => {
     const match: Match = {
@@ -80,15 +84,15 @@ export function sampleLeague(now = new Date()): League {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MIN).toISOString();
 
   // Round robin (circle method): 7 rounds, 3 played, the 4th under way now.
-  const rotation = teamIds.slice(1);
+  const rotation = departmentIds.slice(1);
   for (let round = 0; round < 7; round++) {
-    const order = [teamIds[0], ...rotation];
+    const order = [departmentIds[0], ...rotation];
     for (let i = 0; i < 4; i++) {
       const pair = [order[i], order[7 - i]];
       if (round % 2) pair.reverse();
       const base = {
         id: `league-r${round + 1}-${i + 1}`,
-        competitionId: "deans-cup-2026-27",
+        competitionId: "engineering-deans-cup-2026-27",
         round: `Round ${round + 1}`,
         homeTeamId: pair[0],
         awayTeamId: pair[1],
@@ -147,8 +151,8 @@ export function sampleLeague(now = new Date()): League {
   const lineups = matches
     .filter((m) => m.status !== "scheduled")
     .flatMap((m) => [m.homeTeamId, m.awayTeamId].map((teamId) => {
-      const ids = SQUAD.map((_, i) => `${teamId}-${i + 1}`);
-      return { matchId: m.id, teamId, formation: formations[teamIds.indexOf(teamId) % formations.length], starters: ids.slice(0, 11), bench: ids.slice(11) };
+      const ids = SQUAD.map((_, i) => `${teamId}-${i + 1 + offset(m.id)}`);
+      return { matchId: m.id, teamId, formation: formations[sides.indexOf(teamId) % formations.length], starters: ids.slice(0, 11), bench: ids.slice(11) };
     }));
   const live = matches.find((m) => m.status === "second_half")!;
   const substitutions = [
@@ -159,9 +163,9 @@ export function sampleLeague(now = new Date()): League {
   return {
     tournaments: PERMANENT,
     competitions: [
-      { id: "vc-cup-2025-26", tournamentId: "vc-cup", name: "VC Cup", format: "knockout", season: "2025/26", halfMinutes: 45, teamIds },
-      { id: "deans-cup-2026-27", tournamentId: "deans-cup", name: "Dean’s Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
-      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", name: "Sophomore Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "vc-cup-2025-26", tournamentId: "vc-cup", facultyId: null, name: "VC Cup", format: "knockout", season: "2025/26", halfMinutes: 45, teamIds },
+      { id: "engineering-deans-cup-2026-27", tournamentId: "deans-cup", facultyId: "engineering", name: "Engineering Dean’s Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds: departmentIds },
+      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", facultyId: null, name: "Sophomore Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
     ],
     teams,
     players,
@@ -179,15 +183,15 @@ export function sampleLeague(now = new Date()): League {
       },
       {
         id: "league-reaches-halfway",
-        title: "Dean’s Cup reaches the halfway point",
-        body: "Round 4 is under way, which leaves every faculty with three matches to play after today.\n\nThe table updates as soon as each match finishes.",
+        title: "Engineering Dean’s Cup reaches the halfway point",
+        body: "Round 4 is under way, which leaves every department with three matches to play after today.\n\nThe table updates as soon as each match finishes.",
         publishedAt: ago(26 * 60),
         tournamentId: "deans-cup",
       },
       {
         id: "squad-lists-published",
         title: "Squad lists are now published",
-        body: "Registered players for all eight faculties are listed under More, then Players. Search by name or filter by team.\n\nIf a shirt number or level is wrong, tell your faculty sports representative.",
+        body: "Registered players are listed under More, then Players. Search by name or filter by team.\n\nIf a shirt number or level is wrong, tell your faculty sports representative.",
         publishedAt: ago(9 * 24 * 60),
         tournamentId: null,
       },

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { POSITIONS } from "@/lib/format";
 import type { League, Player } from "@/lib/types";
-import { teamOf } from "./match";
+import { fullName, teamOf } from "./match";
 
 export function PlayerList({ players, league, showTeam }: { players: Player[]; league: League; showTeam?: boolean }) {
   return (
@@ -10,7 +10,7 @@ export function PlayerList({ players, league, showTeam }: { players: Player[]; l
         <li key={p.id}>
           <Link href={`/players/${p.id}`} className="player">
             <span className="shirt">{p.shirtNumber}</span>
-            <span><b>{p.name}</b><small>{showTeam ? `${teamOf(league, p.teamId).name}, ` : ""}{POSITIONS[p.position]}, {p.level} level</small></span>
+            <span><b>{p.name}</b><small>{showTeam ? `${fullName(teamOf(league, p.teamId), league)}. ` : ""}{POSITIONS[p.position]}, {p.level} level</small></span>
           </Link>
         </li>
       ))}

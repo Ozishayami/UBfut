@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, Form, MatchRow } from "@/components/match";
+import { Badge, Form, MatchRow, teamOf } from "@/components/match";
 import { PlayerList } from "@/components/players";
 import { getLeague } from "@/lib/data";
-import { byKickoff, form } from "@/lib/football";
+import { byKickoff, departmentsOf, form } from "@/lib/football";
 
 export async function generateMetadata({ params }: PageProps<"/teams/[id]">): Promise<Metadata> {
   const [league, { id }] = await Promise.all([getLeague(), params]);
@@ -18,9 +19,17 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
   const matches = league.matches.filter((m) => m.homeTeamId === id || m.awayTeamId === id).sort(byKickoff);
   const toPlay = matches.filter((m) => m.status !== "finished");
   const results = matches.filter((m) => m.status === "finished").reverse();
+  const departments = departmentsOf(id, league);
   return (
     <>
+      {team.facultyId && <p className="crumb"><Link href={`/teams/${team.facultyId}`}>{teamOf(league, team.facultyId).name}</Link></p>}
       <div className="title"><Badge team={team} large /><h1>{team.name}</h1><Form results={form(id, league)} /></div>
+      {departments.length > 0 && (
+        <section>
+          <h2>Departments</h2>
+          <ul className="departments">{departments.map((d) => <li key={d.id}><Link href={`/teams/${d.id}`}><Badge team={d} /><span>{d.name}</span></Link></li>)}</ul>
+        </section>
+      )}
       <div className="split">
         <div>
           {toPlay.length > 0 && <section><h2>Fixtures</h2><ul className="list">{toPlay.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>}

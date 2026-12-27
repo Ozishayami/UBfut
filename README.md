@@ -32,6 +32,8 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 
 - `db/schema.sql`: tables. Scores are never stored; they are counted from `match_events`.
 - `lib/data.ts`: loads the season from Postgres or the sample.
+- `app/route.ts`: opens the site on Matches when there is one live or to play, otherwise on News.
+- `lib/faculties.ts`: the faculties and departments a new database starts with.
 - `lib/tournaments.ts`: the cups that are always listed. Each session of a cup is a row in `competitions`.
 - `lib/lineups.ts`: formations, pitch positions, who is on the pitch.
 - `lib/football.ts`: scores, match clock, standings, form, top scorers.

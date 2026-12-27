@@ -72,23 +72,32 @@ export function champion(competition: Competition, league: League): string | nul
   return margin > 0 ? final.homeTeamId : margin < 0 ? final.awayTeamId : null;
 }
 
-/** Sessions of a tournament, newest first. */
-export const sessionsOf = (tournamentId: string, league: League) =>
-  league.competitions.filter((c) => c.tournamentId === tournamentId).sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
+/** Sessions of a tournament, newest first; only one faculty's when given. */
+export const sessionsOf = (tournamentId: string, league: League, facultyId?: string) =>
+  league.competitions
+    .filter((c) => c.tournamentId === tournamentId && (!facultyId || c.facultyId === facultyId))
+    .sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
 
 /**
  * The session to open a tournament on: one still being played, else the last one
  * won, so a cup between sessions shows its holders.
  */
-export function currentSession(tournamentId: string, league: League) {
-  const sessions = sessionsOf(tournamentId, league);
+export function currentSession(tournamentId: string, league: League, facultyId?: string) {
+  const sessions = sessionsOf(tournamentId, league, facultyId);
   const inPlay = (c: Competition) => league.matches.some((m) => m.competitionId === c.id && (isLive(m) || m.status === "scheduled" || m.status === "postponed"));
   return sessions.find(inPlay) ?? sessions.find((c) => champion(c, league)) ?? sessions[0];
 }
 
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+export const facultiesOf = (league: League) => league.teams.filter((t) => !t.facultyId).sort(byName);
+export const departmentsOf = (facultyId: string, league: League) => league.teams.filter((t) => t.facultyId === facultyId).sort(byName);
+
 /** Every match a team finished in one session, first to last. */
 export const runOf = (teamId: string, competitionId: string, league: League) =>
   league.matches.filter((m) => m.competitionId === competitionId && m.status === "finished" && (m.homeTeamId === teamId || m.awayTeamId === teamId)).sort(byKickoff);
+
+/** Whether any tournament has a match under way or still to play. */
+export const hasMatches = (league: League) => league.matches.some((m) => isLive(m) || m.status === "scheduled");
 
 export type Outcome = "W" | "D" | "L";
 

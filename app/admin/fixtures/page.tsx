@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { competitionOf, teamOf } from "@/components/match";
+import { TeamOptions } from "@/components/team-options";
 import { requireStaff } from "@/lib/auth";
 import { getLeague } from "@/lib/data";
 import { byKickoff } from "@/lib/football";
@@ -14,7 +15,7 @@ export default async function ManageFixtures() {
   await requireStaff();
   const league = await getLeague();
   const toPlay = league.matches.filter((m) => m.status === "scheduled" || m.status === "postponed").sort(byKickoff);
-  const teams = league.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>);
+  const teams = <TeamOptions league={league} />;
   const blank = <option value="" disabled>Choose</option>;
   return (
     <>

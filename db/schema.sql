@@ -2,9 +2,13 @@
 
 create table if not exists teams (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
-  name text not null unique,
-  code text not null unique check (char_length(code) between 2 and 4),
-  color text not null check (color ~ '^#[0-9a-fA-F]{6}$')
+  name text not null,
+  code text not null check (char_length(code) between 2 and 4),
+  color text not null check (color ~ '^#[0-9a-fA-F]{6}$'),
+  -- Set for a department's team; empty for a faculty's own team.
+  faculty_id text references teams check (faculty_id <> id),
+  unique nulls not distinct (faculty_id, name),
+  unique nulls not distinct (faculty_id, code)
 );
 
 -- Cups that stay on the site between sessions. The standing ones come from lib/tournaments.ts.
@@ -13,6 +17,7 @@ create table if not exists tournaments (
   name text not null unique,
   played text not null default '',
   open_to text not null default '',
+  per_faculty boolean not null default false,
   squad_size int check (squad_size between 7 and 50),
   about text not null default '',
   position int generated always as identity
@@ -22,6 +27,7 @@ create table if not exists tournaments (
 create table if not exists competitions (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
   tournament_id text not null references tournaments,
+  faculty_id text references teams,
   name text not null,
   format text not null check (format in ('league', 'knockout')),
   season text not null,

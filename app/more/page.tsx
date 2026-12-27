@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "More" };
 
 const LINKS = [
-  ["/teams", "Teams", "Every faculty side, with squad and form"],
+  ["/teams", "Teams", "Every faculty and its departments"],
   ["/players", "Players", "Search the registered players"],
   ["/fixtures", "Fixtures", "Everything still to be played"],
   ["/fixtures?show=results", "Results", "Every finished match"],

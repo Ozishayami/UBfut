@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { champion, clock, currentSession, form, runOf, score, standings, topScorers } from "../lib/football";
+import { champion, clock, currentSession, form, hasMatches, runOf, score, sessionsOf, standings, topScorers } from "../lib/football";
 import { sampleLeague } from "../lib/sample";
+import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
 import type { League, Match, MatchEvent } from "../lib/types";
 
@@ -11,9 +12,9 @@ const match = (over: Partial<Match> = {}): Match => ({
 let id = 0;
 const event = (teamId: string, kind: MatchEvent["kind"] = "goal", matchId = "m"): MatchEvent => ({ id: String(id++), matchId, teamId, playerId: `${teamId}1`, minute: 10, kind });
 const league = (matches: Match[], events: MatchEvent[]): League => ({
-  tournaments: [{ id: "t", name: "T", played: "", openTo: "", squadSize: null, about: "" }],
-  competitions: [{ id: "l", tournamentId: "t", name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
-  teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000" })),
+  tournaments: [{ id: "t", name: "T", played: "", openTo: "", perFaculty: false, squadSize: null, about: "" }],
+  competitions: [{ id: "l", tournamentId: "t", facultyId: null, name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
+  teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000", facultyId: null })),
   players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, shirtNumber: 9, position: "FW", level: 100 })),
   matches, events, lineups: [], substitutions: [], news: [],
 });
@@ -86,6 +87,34 @@ describe("currentSession", () => {
   });
 });
 
+describe("faculties", () => {
+  const teams = defaultTeams();
+  it("lists every department under a real faculty, with no clashes", () => {
+    const faculties = new Set<string | null>(teams.filter((t) => !t.facultyId).map((t) => t.id));
+    for (const t of teams) if (t.facultyId) expect(faculties).toContain(t.facultyId);
+    for (const key of ["id", "name", "code"] as const) {
+      const seen = teams.map((t) => (key === "id" ? t.id : `${t.facultyId}/${t[key]}`));
+      expect(seen.filter((x, i) => seen.indexOf(x) !== i)).toEqual([]);
+    }
+    for (const t of teams) expect(t.code).toMatch(/^[A-Z0-9]{2,4}$/);
+  });
+  it("keeps one faculty's sessions apart from another's", () => {
+    const base = league([], []).competitions[0];
+    const l = { ...league([], []), competitions: [{ ...base, id: "e", facultyId: "a" }, { ...base, id: "w", facultyId: "b" }] };
+    expect(sessionsOf("t", l, "a").map((c) => c.id)).toEqual(["e"]);
+    expect(sessionsOf("t", l)).toHaveLength(2);
+  });
+});
+
+describe("hasMatches", () => {
+  it("is true only for a match live or still to play", () => {
+    expect(hasMatches(league([], []))).toBe(false);
+    expect(hasMatches(league([match(), match({ id: "p", status: "postponed" })], []))).toBe(false);
+    expect(hasMatches(league([match(), match({ id: "n", status: "scheduled" })], []))).toBe(true);
+    expect(hasMatches(league([match({ status: "half_time" })], []))).toBe(true);
+  });
+});
+
 describe("lineups", () => {
   const ids = Array.from({ length: 11 }, (_, i) => `p${i + 1}`);
   const lineup = { matchId: "m", teamId: "a", formation: "4-2-3-1", starters: ids as (string | null)[], bench: ["b1", "b2"] };
@@ -119,7 +148,7 @@ describe("lineups", () => {
 describe("sample season", () => {
   const s = sampleLeague(new Date("2027-01-01T22:30:00Z"));
   it("is a valid round robin with consistent references", () => {
-    const pairs = s.matches.filter((m) => m.competitionId === "deans-cup-2026-27").map((m) => [m.homeTeamId, m.awayTeamId].sort().join());
+    const pairs = s.matches.filter((m) => m.competitionId === "engineering-deans-cup-2026-27").map((m) => [m.homeTeamId, m.awayTeamId].sort().join());
     expect(new Set(pairs).size).toBe(28);
     const players = new Map(s.players.map((p) => [p.id, p.teamId]));
     for (const e of s.events) expect(players.get(e.playerId!)).toBe(e.teamId);
@@ -137,6 +166,12 @@ describe("sample season", () => {
     const winner = champion(vc, s)!;
     expect(vc.season).toBe("2025/26");
     expect(runOf(winner, vc.id, s).map((m) => m.round)).toEqual(["Quarter-final", "Semi-final", "Final"]);
+  });
+  it("fields only 200 level players in the Sophomore Cup", () => {
+    const level = new Map(s.players.map((p) => [p.id, p.level]));
+    const ids = new Set(s.matches.filter((m) => m.competitionId === "sophomore-cup-2026-27").map((m) => m.id));
+    const used = [...s.lineups.filter((l) => ids.has(l.matchId)).flatMap((l) => [...l.starters, ...l.bench]), ...s.events.filter((e) => ids.has(e.matchId)).map((e) => e.playerId)];
+    expect(new Set(used.map((id) => level.get(id!)))).toEqual(new Set([200]));
   });
   it("gives every player a distinct name", () => {
     expect(new Set(s.players.map((p) => p.name)).size).toBe(s.players.length);
