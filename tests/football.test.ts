@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, form, score, standings, topScorers } from "../lib/football";
+import { champion, clock, form, score, standings, topScorers } from "../lib/football";
 import { sampleLeague } from "../lib/sample";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
 import type { League, Match, MatchEvent } from "../lib/types";
@@ -11,7 +11,8 @@ const match = (over: Partial<Match> = {}): Match => ({
 let id = 0;
 const event = (teamId: string, kind: MatchEvent["kind"] = "goal", matchId = "m"): MatchEvent => ({ id: String(id++), matchId, teamId, playerId: `${teamId}1`, minute: 10, kind });
 const league = (matches: Match[], events: MatchEvent[]): League => ({
-  competitions: [{ id: "l", name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
+  tournaments: [{ id: "t", name: "T", played: "", openTo: "", about: "" }],
+  competitions: [{ id: "l", tournamentId: "t", name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
   teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000" })),
   players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, shirtNumber: 9, position: "FW", level: 100 })),
   matches, events, lineups: [], substitutions: [], news: [],
@@ -56,6 +57,22 @@ describe("topScorers", () => {
   });
 });
 
+describe("champion", () => {
+  const cup = { ...league([], []).competitions[0], format: "knockout" as const };
+  it("waits until every match is finished", () => {
+    const l = league([match(), match({ id: "n", status: "scheduled" })], [event("a")]);
+    expect(champion(l.competitions[0], l)).toBeNull();
+    expect(champion(l.competitions[0], league([], []))).toBeNull();
+    expect(champion(l.competitions[0], league([match()], [event("a")]))).toBe("a");
+  });
+  it("needs a final to decide a cup, and counts the shoot-out", () => {
+    expect(champion(cup, league([match({ round: "Semi-final" })], [event("a")]))).toBeNull();
+    expect(champion(cup, league([match({ round: "Final" })], [event("b")]))).toBe("b");
+    expect(champion(cup, league([match({ round: "Final", homePens: 3, awayPens: 4 })], []))).toBe("b");
+    expect(champion(cup, league([match({ round: "Final" })], []))).toBeNull();
+  });
+});
+
 describe("lineups", () => {
   const ids = Array.from({ length: 11 }, (_, i) => `p${i + 1}`);
   const lineup = { matchId: "m", teamId: "a", formation: "4-2-3-1", starters: ids as (string | null)[], bench: ["b1", "b2"] };
@@ -89,7 +106,7 @@ describe("lineups", () => {
 describe("sample season", () => {
   const s = sampleLeague(new Date("2027-01-01T22:30:00Z"));
   it("is a valid round robin with consistent references", () => {
-    const pairs = s.matches.filter((m) => m.competitionId === "faculty-league").map((m) => [m.homeTeamId, m.awayTeamId].sort().join());
+    const pairs = s.matches.filter((m) => m.competitionId === "vc-cup-2026-27").map((m) => [m.homeTeamId, m.awayTeamId].sort().join());
     expect(new Set(pairs).size).toBe(28);
     const players = new Map(s.players.map((p) => [p.id, p.teamId]));
     for (const e of s.events) expect(players.get(e.playerId!)).toBe(e.teamId);

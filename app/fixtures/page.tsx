@@ -10,15 +10,16 @@ export const metadata: Metadata = { title: "Fixtures and results" };
 export default async function Fixtures({ searchParams }: PageProps<"/fixtures">) {
   const [league, query] = await Promise.all([getLeague(), searchParams]);
   const results = query.show === "results";
-  const competition = league.competitions.find((c) => c.id === query.competition);
+  const tournament = league.tournaments.find((t) => t.id === query.tournament);
+  const sessions = new Set(league.competitions.filter((c) => c.tournamentId === tournament?.id).map((c) => c.id));
   const matches = league.matches
-    .filter((m) => (m.status === "finished") === results && (!competition || m.competitionId === competition.id))
+    .filter((m) => (m.status === "finished") === results && (!tournament || sessions.has(m.competitionId)))
     .sort(byKickoff);
   if (results) matches.reverse();
   const href = (show: boolean, id?: string) => {
     const q = new URLSearchParams();
     if (show) q.set("show", "results");
-    if (id) q.set("competition", id);
+    if (id) q.set("tournament", id);
     return q.size ? `/fixtures?${q}` : "/fixtures";
   };
   return (
@@ -27,12 +28,12 @@ export default async function Fixtures({ searchParams }: PageProps<"/fixtures">)
       <h1>{results ? "Results" : "Fixtures"}</h1>
       <div className="filters">
         <nav aria-label="Fixtures or results">
-          <Link href={href(false, competition?.id)} aria-current={!results ? "true" : undefined}>Fixtures</Link>
-          <Link href={href(true, competition?.id)} aria-current={results ? "true" : undefined}>Results</Link>
+          <Link href={href(false, tournament?.id)} aria-current={!results ? "true" : undefined}>Fixtures</Link>
+          <Link href={href(true, tournament?.id)} aria-current={results ? "true" : undefined}>Results</Link>
         </nav>
         <nav aria-label="Tournament">
-          <Link href={href(results)} aria-current={!competition ? "true" : undefined}>All</Link>
-          {league.competitions.map((c) => <Link key={c.id} href={href(results, c.id)} aria-current={c === competition ? "true" : undefined}>{c.name}</Link>)}
+          <Link href={href(results)} aria-current={!tournament ? "true" : undefined}>All</Link>
+          {league.tournaments.map((t) => <Link key={t.id} href={href(results, t.id)} aria-current={t === tournament ? "true" : undefined}>{t.name}</Link>)}
         </nav>
       </div>
       {matches.length ? <MatchDays matches={matches} league={league} /> : <p className="empty">{results ? "No results yet." : "No fixtures left to play."}</p>}

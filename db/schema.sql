@@ -7,8 +7,20 @@ create table if not exists teams (
   color text not null check (color ~ '^#[0-9a-fA-F]{6}$')
 );
 
+-- Cups that stay on the site between sessions. The standing ones come from lib/tournaments.ts.
+create table if not exists tournaments (
+  id text primary key check (id ~ '^[a-z0-9-]+$'),
+  name text not null unique,
+  played text not null default '',
+  open_to text not null default '',
+  about text not null default '',
+  position int generated always as identity
+);
+
+-- One playing of a tournament, in one session.
 create table if not exists competitions (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
+  tournament_id text not null references tournaments,
   name text not null,
   format text not null check (format in ('league', 'knockout')),
   season text not null,
@@ -97,6 +109,7 @@ create table if not exists news (
   id text primary key check (id ~ '^[a-z0-9-]+$'),
   title text not null,
   body text not null,
+  tournament_id text references tournaments on delete set null,
   published_at timestamptz not null default now()
 );
 
@@ -122,6 +135,7 @@ create index if not exists match_events_match on match_events (match_id);
 -- The site reads as the database owner, on the server. With row level security on
 -- and no policies, hosts that expose tables over a public API (Supabase) return nothing.
 alter table teams enable row level security;
+alter table tournaments enable row level security;
 alter table competitions enable row level security;
 alter table competition_teams enable row level security;
 alter table players enable row level security;

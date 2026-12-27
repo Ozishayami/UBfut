@@ -13,7 +13,8 @@ export const metadata: Metadata = { title: "Staff area" };
 const LINKS = [
   ["/admin/fixtures", "Fixtures", "Add or remove matches"],
   ["/admin/players", "Players", "Register players"],
-  ["/admin/teams", "Teams and tournaments", "Add teams and set up tournaments"],
+  ["/admin/tournaments", "Tournaments", "Write each cup’s details and set up its sessions"],
+  ["/admin/teams", "Teams", "Add teams"],
   ["/admin/news", "News", "Publish stories"],
 ] as const;
 
@@ -44,7 +45,7 @@ export default async function Admin() {
               </ul>
             </section>
           ))}
-          {!sorted.length && <p className="empty">No matches yet. Add teams and a tournament first, then fixtures.</p>}
+          {!sorted.length && <p className="empty">No matches yet. Add teams, set up a tournament session, then add fixtures.</p>}
         </div>
         <section><h2>Manage</h2><ul className="list more">{LINKS.map(([href, title, note]) => <li key={href}><Link href={href}><b>{title}</b><small>{note}</small></Link></li>)}</ul></section>
       </div>

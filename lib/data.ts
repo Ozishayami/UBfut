@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { ISql } from "postgres";
 import { getSql } from "./db";
 import { sampleLeague } from "./sample";
-import type { Competition, League, Lineup, Match, MatchEvent, NewsItem, Player, Substitution, Team } from "./types";
+import type { Competition, League, Lineup, Match, MatchEvent, NewsItem, Player, Substitution, Team, Tournament } from "./types";
 
 export const usingSampleData = () => !process.env.DATABASE_URL;
 
@@ -33,9 +33,9 @@ export function forgetLeague() {
 
 /** Uncached read; pass a transaction to see the season as that transaction does. */
 export async function queryLeague(sql: ISql): Promise<League> {
-  const [competitions, teams, players, matches, events, news, lineups, substitutions] = await Promise.all([
+  const [competitions, teams, players, matches, events, news, lineups, substitutions, tournaments] = await Promise.all([
     sql<Competition[]>`
-      select c.id, c.name, c.format, c.season, c.half_minutes,
+      select c.id, c.tournament_id, c.name, c.format, c.season, c.half_minutes,
         coalesce(array_agg(ct.team_id) filter (where ct.team_id is not null), '{}') as team_ids
       from competitions c left join competition_teams ct on ct.competition_id = c.id
       group by c.id order by c.format, c.name`,
@@ -45,7 +45,7 @@ export async function queryLeague(sql: ISql): Promise<League> {
       select id, competition_id, round, home_team_id, away_team_id, kickoff, venue, status, period_started_at, home_pens, away_pens
       from matches order by kickoff`,
     sql<MatchEvent[]>`select id, match_id, team_id, player_id, minute, kind from match_events order by minute`,
-    sql<(Omit<NewsItem, "publishedAt"> & { publishedAt: Date })[]>`select id, title, body, published_at from news where published_at <= now() order by published_at desc limit 50`,
+    sql<(Omit<NewsItem, "publishedAt"> & { publishedAt: Date })[]>`select id, title, body, published_at, tournament_id from news where published_at <= now() order by published_at desc limit 50`,
     sql<(Omit<Lineup, "starters"> & { starters: { slot: number; id: string }[] })[]>`
       select l.match_id, l.team_id, l.formation,
         coalesce(json_agg(json_build_object('slot', p.slot, 'id', p.player_id)) filter (where p.slot is not null), '[]') as starters,
@@ -53,8 +53,10 @@ export async function queryLeague(sql: ISql): Promise<League> {
       from lineups l left join lineup_players p using (match_id, team_id)
       group by l.match_id, l.team_id`,
     sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
+    sql<Tournament[]>`select id, name, played, open_to, about from tournaments order by position`,
   ]);
   return {
+    tournaments: [...tournaments],
     competitions: [...competitions],
     teams: [...teams],
     players: [...players],

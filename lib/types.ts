@@ -2,8 +2,19 @@ export type Status = "scheduled" | "first_half" | "half_time" | "second_half" | 
 export type EventKind = "goal" | "penalty" | "own_goal" | "yellow" | "red";
 export type Position = "GK" | "DF" | "MF" | "FW";
 
+/** A cup that stays on the site between sessions. Empty text means staff haven't filled it in. */
+export type Tournament = {
+  id: string;
+  name: string;
+  /** How often it is played. */
+  played: string;
+  openTo: string;
+  about: string;
+};
+/** One playing of a tournament, in one session. */
 export type Competition = {
   id: string;
+  tournamentId: string;
   name: string;
   format: "league" | "knockout";
   season: string;
@@ -61,8 +72,10 @@ export type Substitution = {
   minute: number;
 };
 /** Body is plain text; blank lines separate paragraphs. */
-export type NewsItem = { id: string; title: string; body: string; publishedAt: string };
+export type NewsItem = { id: string; title: string; body: string; publishedAt: string; tournamentId: string | null };
 export type League = {
+  /** In display order. */
+  tournaments: Tournament[];
   competitions: Competition[];
   teams: Team[];
   players: Player[];

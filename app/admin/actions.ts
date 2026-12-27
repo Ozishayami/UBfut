@@ -214,7 +214,7 @@ export async function addFixture(_: Result, form: FormData) {
     };
     if (fixture.homeTeamId === fixture.awayTeamId) throw new Invalid("Choose two different teams.");
     const entered = await sql`select team_id from competition_teams where competition_id = ${fixture.competitionId} and team_id in ${sql([fixture.homeTeamId, fixture.awayTeamId])}`;
-    if (entered.length < 2) throw new Invalid("Both teams must be entered in that tournament. Add them under Teams and tournaments.");
+    if (entered.length < 2) throw new Invalid("Both teams must be entered in that tournament. Add teams when you set up its session, under Tournaments.");
     await sql`insert into matches ${sql(fixture)}`;
     return "Fixture added.";
   });
@@ -260,20 +260,50 @@ export async function addTeam(_: Result, form: FormData) {
     return `${name} added.`;
   });
 }
+/** Free text that may be left blank. */
+function optional(form: FormData, key: string, label: string, max: number) {
+  const value = String(form.get(key) ?? "").replace(/\r\n/g, "\n").trim();
+  if (value.length > max) throw new Invalid(`${label} is too long. Keep it under ${max} characters.`);
+  return value;
+}
+const tournamentDetails = (form: FormData) => ({
+  name: text(form, "name", "Name", 60),
+  played: optional(form, "played", "How often it’s played", 80),
+  openTo: optional(form, "openTo", "Who can play", 120),
+  about: optional(form, "about", "About", 5_000),
+});
 export async function addTournament(_: Result, form: FormData) {
   return write(async () => {
     const sql = getSql();
-    const name = text(form, "name", "Name", 60);
-    const season = text(form, "season", "Season", 20);
+    const details = tournamentDetails(form);
+    await sql`insert into tournaments ${sql({ id: slug(details.name), ...details })}`;
+    return `${details.name} added.`;
+  });
+}
+export async function saveTournament(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const rows = await sql`update tournaments set ${sql(tournamentDetails(form))} where id = ${String(form.get("id"))} returning id`;
+    if (!rows.length) throw new Invalid("That tournament no longer exists.");
+    return "Details saved.";
+  });
+}
+export async function addSession(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const [tournament] = await sql`select id, name from tournaments where id = ${String(form.get("tournamentId"))}`;
+    if (!tournament) throw new Invalid("That tournament no longer exists.");
+    const name = optional(form, "name", "Name", 60) || tournament.name;
+    const season = text(form, "season", "Session", 20);
     const teamIds = form.getAll("teamIds").map(String);
     if (teamIds.length < 2) throw new Invalid("Choose at least two teams.");
     const id = slug(`${name} ${season}`);
-    const row = { id, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45) };
+    const row = { id, tournamentId: tournament.id, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45) };
     await sql.begin(async (tx) => {
       await tx`insert into competitions ${tx(row)}`;
       await tx`insert into competition_teams ${tx(teamIds.map((teamId) => ({ competitionId: id, teamId })))}`;
     });
-    return `${name} added.`;
+    return `${name} ${season} added.`;
   });
 }
 
@@ -281,7 +311,7 @@ export async function publishNews(_: Result, form: FormData) {
   return write(async () => {
     const sql = getSql();
     const title = text(form, "title", "Headline", 120);
-    const story = { id: `${slug(title)}-${Date.now().toString(36)}`, title, body: text(form, "body", "Story", 20_000).replace(/\r\n/g, "\n") };
+    const story = { tournamentId: String(form.get("tournamentId") ?? "") || null, id: `${slug(title)}-${Date.now().toString(36)}`, title, body: text(form, "body", "Story", 20_000).replace(/\r\n/g, "\n") };
     await sql`insert into news ${sql(story)}`;
     return "Story published.";
   });

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "../lib/password.ts";
+import { PERMANENT } from "../lib/tournaments.ts";
 import { sampleLeague } from "../lib/sample.ts";
 
 try {
@@ -20,6 +21,8 @@ const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 1, onnotic
 try {
   if (command === "setup") {
     await sql.unsafe(await readFile(new URL("../db/schema.sql", import.meta.url), "utf8"));
+    // One at a time, so display order follows the list.
+    for (const t of PERMANENT) await sql`insert into tournaments ${sql(t)} on conflict do nothing`;
     console.log("Tables are ready.");
   } else if (command === "staff") {
     const email = process.argv[3]?.trim().toLowerCase();
@@ -39,7 +42,7 @@ try {
     const s = sampleLeague();
     await sql.begin(async (tx) => {
       await tx`insert into teams ${tx(s.teams)}`;
-      await tx`insert into competitions ${tx(s.competitions, "id", "name", "format", "season", "halfMinutes")}`;
+      await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "name", "format", "season", "halfMinutes")}`;
       await tx`insert into competition_teams ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId }))))}`;
       await tx`insert into players ${tx(s.players)}`;
       await tx`insert into matches ${tx(s.matches)}`;

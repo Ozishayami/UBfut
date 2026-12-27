@@ -1,3 +1,4 @@
+import { PERMANENT } from "./tournaments.ts";
 import type { EventKind, League, Match, MatchEvent, Player, Position } from "./types";
 
 // Invented season used until DATABASE_URL is set, and by `npm run db:seed`.
@@ -86,7 +87,7 @@ export function sampleLeague(now = new Date()): League {
       if (round % 2) pair.reverse();
       const base = {
         id: `league-r${round + 1}-${i + 1}`,
-        competitionId: "faculty-league",
+        competitionId: "vc-cup-2026-27",
         round: `Round ${round + 1}`,
         homeTeamId: pair[0],
         awayTeamId: pair[1],
@@ -116,14 +117,14 @@ export function sampleLeague(now = new Date()): League {
   const winners: string[] = [];
   for (let i = 0; i < 4; i++) {
     const [home, away] = [teamIds[i], teamIds[i + 4]];
-    const m = addMatch({ id: `cup-qf${i + 1}`, competitionId: "campus-cup", round: "Quarter-final", homeTeamId: home, awayTeamId: away, kickoff: at(-10 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" });
+    const m = addMatch({ id: `cup-qf${i + 1}`, competitionId: "deans-cup-2026-27", round: "Quarter-final", homeTeamId: home, awayTeamId: away, kickoff: at(-10 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15), status: "finished" });
     randomResult(m);
     const goals = (team: string) => events.filter((e) => e.matchId === m.id && e.teamId === team && e.kind !== "yellow").length;
     if (goals(home) === goals(away)) [m.homePens, m.awayPens] = [4, 3];
     winners.push(goals(home) >= goals(away) ? home : away);
   }
   for (let i = 0; i < 2; i++) {
-    addMatch({ id: `cup-sf${i + 1}`, competitionId: "campus-cup", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
+    addMatch({ id: `cup-sf${i + 1}`, competitionId: "deans-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(4, i ? 15 : 13) });
   }
 
   // Squads list eleven starters first, in slot order, then three substitutes.
@@ -141,9 +142,10 @@ export function sampleLeague(now = new Date()): League {
   ].map(({ teamId, off, on, minute }, i) => ({ id: `${live.id}-sub-${i}`, matchId: live.id, teamId, offId: `${teamId}-${off}`, onId: `${teamId}-${on}`, minute }));
 
   return {
+    tournaments: PERMANENT,
     competitions: [
-      { id: "faculty-league", name: "Faculty League", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
-      { id: "campus-cup", name: "Campus Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "vc-cup-2026-27", tournamentId: "vc-cup", name: "VC Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "deans-cup-2026-27", tournamentId: "deans-cup", name: "Dean’s Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
     ],
     teams,
     players,
@@ -154,21 +156,24 @@ export function sampleLeague(now = new Date()): League {
     news: [
       {
         id: "cup-semi-finals-set",
-        title: "Campus Cup semi-finals are set",
+        title: "Dean’s Cup semi-finals are set",
         body: "The four quarter-finals are done and the semi-final line-up is complete.\n\nBoth ties are played on the same afternoon. Level matches go straight to penalties, with no extra time.",
         publishedAt: ago(5 * 60),
+        tournamentId: "deans-cup",
       },
       {
         id: "league-reaches-halfway",
-        title: "Faculty League reaches the halfway point",
+        title: "VC Cup reaches the halfway point",
         body: "Round 4 is under way, which leaves every faculty with three matches to play after today.\n\nThe table updates as soon as each match finishes.",
         publishedAt: ago(26 * 60),
+        tournamentId: "vc-cup",
       },
       {
         id: "squad-lists-published",
         title: "Squad lists are now published",
         body: "Registered players for all eight faculties are listed under More, then Players. Search by name or filter by team.\n\nIf a shirt number or level is wrong, tell your faculty sports representative.",
         publishedAt: ago(9 * 24 * 60),
+        tournamentId: null,
       },
     ],
   };

@@ -32,7 +32,7 @@ export default async function ManagePlayers() {
               </details>
             );
           })}
-          {!league.teams.length && <p className="empty">Add a team first, under Teams and tournaments.</p>}
+          {!league.teams.length && <p className="empty">Add a team first, under Teams.</p>}
         </section>
         <section>
           <h2>Register player</h2>

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Manage news" };
 
 export default async function ManageNews() {
   await requireStaff();
-  const { news } = await getLeague();
+  const { news, tournaments } = await getLeague();
   return (
     <>
       <h1>News</h1>
@@ -19,6 +19,7 @@ export default async function ManageNews() {
           <h2>Write a story</h2>
           <ActionForm action={publishNews} submit="Publish story" className="stack">
             <label>Headline<input name="title" required maxLength={120} /></label>
+            <label>Tournament<select name="tournamentId"><option value="">None, general news</option>{tournaments.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
             <label>Story<textarea name="body" required rows={9} /></label>
           </ActionForm>
           <p className="muted">Leave a blank line between paragraphs. Stories go live straight away.</p>

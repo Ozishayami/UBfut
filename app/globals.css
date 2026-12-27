@@ -274,3 +274,15 @@ button:disabled { opacity: .6; }
 .head:has(> h1) { margin: 1.5rem 0 0; }
 .head > h1 { margin: 0; }
 .head:has(> h1) + section { margin-top: 1.25rem; }
+
+/* Tournament list */
+.cups { display: grid; gap: .75rem; }
+@media (min-width: 48rem) { .cups { grid-template-columns: 1fr 1fr; } }
+.cups a { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .35rem 1rem; height: 100%; padding: 1.1rem 1.25rem; border-radius: 12px; background: var(--surface); text-decoration: none; }
+.cups a:hover { background: var(--raised); }
+.cups svg { width: 2.75rem; padding: .5rem; border-radius: 50%; background: var(--band); fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cups b { font: 800 1.75rem/1.1 var(--display); }
+.cup-status { grid-column: 2; font-weight: 600; }
+.about { margin-top: 1rem; }
+.about + .empty, .facts + .empty { margin-top: 1rem; }
+.sessions { margin-top: 1.5rem; gap: .5rem; }

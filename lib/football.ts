@@ -59,6 +59,23 @@ export function standings(competition: Competition, league: League): Row[] {
   );
 }
 
+/** The winning team once every match is finished, or null while it is undecided. */
+export function champion(competition: Competition, league: League): string | null {
+  const matches = league.matches.filter((m) => m.competitionId === competition.id).sort(byKickoff);
+  if (!matches.length || matches.some((m) => m.status !== "finished")) return null;
+  if (competition.format === "league") return standings(competition, league)[0]?.teamId ?? null;
+  // A cup is only won in a match called the final; earlier rounds may still be waiting for a draw.
+  const final = matches.findLast((m) => /^(grand )?finals?$/i.test(m.round.trim()));
+  if (!final) return null;
+  const s = score(final, league.events);
+  const margin = s.home - s.away || (final.homePens ?? 0) - (final.awayPens ?? 0);
+  return margin > 0 ? final.homeTeamId : margin < 0 ? final.awayTeamId : null;
+}
+
+/** Sessions of a tournament, newest first. */
+export const sessionsOf = (tournamentId: string, league: League) =>
+  league.competitions.filter((c) => c.tournamentId === tournamentId).sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
+
 export type Outcome = "W" | "D" | "L";
 
 /** Last five results, oldest first. A shoot-out win counts as a draw. */
