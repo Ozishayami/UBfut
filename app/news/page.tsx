@@ -3,7 +3,9 @@ import Link from "next/link";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Badge, MatchState, teamOf } from "@/components/match";
 import { Stadium } from "@/components/stadium";
+import { stageOf } from "@/lib/best-xi";
 import { getLeague } from "@/lib/data";
+import { getElections } from "@/lib/elections";
 import { byKickoff, contextOf, isLive, score } from "@/lib/football";
 import { formatDay } from "@/lib/format";
 import type { League, Match } from "@/lib/types";
@@ -13,7 +15,8 @@ export const metadata: Metadata = { title: "News" };
 const LIVE_SHOWN = 3;
 
 export default async function News() {
-  const league = await getLeague();
+  const [league, elections] = await Promise.all([getLeague(), getElections()]);
+  const voting = elections.find((e) => stageOf(e, new Date()) === "voting");
   const [lead, ...rest] = league.news;
   const live = league.matches.filter(isLive).sort(byKickoff);
   const next = league.matches.filter((m) => m.status === "scheduled").sort(byKickoff).slice(0, 1);
@@ -36,6 +39,11 @@ export default async function News() {
         <section className="panel">
           <div className="panel-top"><h2>{live.length > 1 ? "Live matches" : live.length ? "Live match" : "Next match"}</h2><Link href={live.length ? "/matches?show=live" : "/matches"}>All matches</Link></div>
           <ul>{shown.map((m) => <NowPlaying key={m.id} match={m} league={league} />)}</ul>
+        </section>
+      )}
+      {voting && (
+        <section>
+          <Link href="/best-xi" className="panel vote"><span><b>Vote for the Best XI of {voting.season}</b><small>Closes {formatDay(voting.closesAt!)}</small></span><span className="vote-go">Vote</span></Link>
         </section>
       )}
       {rest.length > 0 && (

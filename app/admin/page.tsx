@@ -19,6 +19,7 @@ const LINKS = [
   ["/admin/teams", "Faculties and departments", "Add, rename or remove them"],
   ["/admin/bookings", "Pitch bookings", "Answer requests, set hours and price, see the history"],
   ["/admin/postponements", "Requests to postpone", "Approve or decline them"],
+  ["/admin/best-xi", "Best XI", "Nominees and voting for the end of the session"],
   ["/admin/news", "News", "Publish stories"],
   ["/admin/staff", "Staff", "See who can approve postponements"],
 ] as const;

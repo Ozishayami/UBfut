@@ -2,6 +2,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff, signIn, signOut, type Staff } from "@/lib/auth";
+import { NOMINEES, PER_SPOT, SPOTS } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
 import { forgetLeague, queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
@@ -35,11 +36,12 @@ function oneOf<T extends string>(form: FormData, key: string, label: string, opt
   return value;
 }
 /** datetime-local values are Benin City time, UTC+1 all year. */
-function kickoff(form: FormData) {
-  const value = new Date(`${form.get("kickoff")}:00+01:00`);
-  if (Number.isNaN(value.getTime())) throw new Invalid("Choose a kick-off date and time.");
+function localTime(form: FormData, key: string, label: string) {
+  const value = new Date(`${form.get(key)}:00+01:00`);
+  if (Number.isNaN(value.getTime())) throw new Invalid(`Choose a ${label} date and time.`);
   return value;
 }
+const kickoff = (form: FormData) => localTime(form, "kickoff", "kick-off");
 const slug = (name: string) => {
   const s = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   if (!s) throw new Invalid("Use at least one letter or number in the name.");
@@ -541,5 +543,86 @@ export async function setAdmin(_: Result, form: FormData) {
     const [person] = await getSql()`update staff set admin = ${admin} where id = ${id} returning name`;
     if (!person) throw new Invalid("That account no longer exists.");
     return admin ? `${person.name} is now an admin.` : `${person.name} is no longer an admin.`;
+  }, true);
+}
+
+export async function startElection(_: Result, form: FormData) {
+  return write(async () => {
+    const season = text(form, "season", "Session", 20);
+    await getSql()`insert into elections ${getSql()({ id: slug(season), season })}`;
+    return `${season} started. Add the nominees next.`;
+  }, true);
+}
+/** Runs a change to an election's nominees while nobody else can change it or open voting. */
+async function whileNominating<T>(electionId: string, run: (sql: Tx) => Promise<T>) {
+  return getSql().begin(async (tx) => {
+    const [election] = await tx`select closes_at from elections where id = ${electionId} for update`;
+    if (!election) throw new Invalid("That session no longer exists.");
+    if (election.closesAt) throw new Invalid("Voting has opened, so the nominees can’t change.");
+    return run(tx);
+  });
+}
+export async function addNominee(_: Result, form: FormData) {
+  return write(async () => {
+    const electionId = String(form.get("electionId"));
+    const spot = SPOTS.find((s) => String(s.slot) === form.get("slot"));
+    if (!spot) throw new Invalid("Choose a position.");
+    return whileNominating(electionId, async (tx) => {
+      const [player] = await tx`select p.id, p.name, p.position, t.id as team_id, t.name as team_name from players p join teams t on t.id = p.team_id where p.id = ${String(form.get("playerId"))}`;
+      if (player?.position !== spot.plays) throw new Invalid("Choose a player registered in that position.");
+      const nominees = await tx`select slot, player_id from nominees where election_id = ${electionId}`;
+      if (nominees.some((n) => n.playerId === player.id)) throw new Invalid(`${player.name} is already nominated.`);
+      if (nominees.filter((n) => n.slot === spot.slot).length >= PER_SPOT) throw new Invalid(`That position already has ${PER_SPOT} nominees.`);
+      await tx`insert into nominees ${tx({ electionId, slot: spot.slot, playerId: player.id, name: player.name, teamId: player.teamId, teamName: player.teamName })}`;
+      return `${player.name} nominated.`;
+    });
+  }, true);
+}
+export async function removeNominee(_: Result, form: FormData) {
+  return write(async () => {
+    const id = String(form.get("id"));
+    const [nominee] = await getSql()`select election_id from nominees where id = ${id}`;
+    if (!nominee) throw new Invalid("That nominee was already removed.");
+    return whileNominating(nominee.electionId, async (tx) => {
+      await tx`delete from nominees where id = ${id}`;
+      return "Nominee removed.";
+    });
+  }, true);
+}
+/** Opens voting, or changes when it closes while it is still open. */
+export async function openVoting(_: Result, form: FormData) {
+  return write(async () => {
+    const id = String(form.get("electionId"));
+    const closes = localTime(form, "closes", "closing");
+    if (closes <= new Date()) throw new Invalid("Voting has to close at a time still to come.");
+    return getSql().begin(async (tx) => {
+      const [election] = await tx`select closes_at from elections where id = ${id} for update`;
+      if (!election || (election.closesAt && election.closesAt <= new Date())) throw new Invalid("Voting has already closed.");
+      const [{ count }] = await tx`select count(*)::int as count from nominees where election_id = ${id}`;
+      if (count !== NOMINEES) throw new Invalid(`Voting needs all ${NOMINEES} nominees. There are ${count}.`);
+      await tx`update elections set opens_at = coalesce(opens_at, now()), closes_at = ${closes} where id = ${id}`;
+      return election.closesAt ? "Closing time changed." : "Voting is open.";
+    });
+  }, true);
+}
+export async function closeVoting(_: Result, form: FormData) {
+  return write(async () => {
+    const rows = await getSql()`update elections set closes_at = now() where id = ${String(form.get("electionId"))} and closes_at > now() returning id`;
+    if (!rows.length) throw new Invalid("Voting isn’t open.");
+    return "Voting closed.";
+  }, true);
+}
+/** Names the winner of a place whose top nominees finished level. */
+export async function settleLevel(_: Result, form: FormData) {
+  return write(async () => {
+    return getSql().begin(async (tx) => {
+      const [nominee] = await tx`
+        select n.election_id, n.slot, n.name from nominees n join elections e on e.id = n.election_id
+        where n.id = ${String(form.get("id"))} and e.closes_at <= now()`;
+      if (!nominee) throw new Invalid("Choose a winner once voting has closed.");
+      // outcome() ignores this for anyone who isn't level at the top.
+      await tx`update nominees set picked = (id = ${String(form.get("id"))}) where election_id = ${nominee.electionId} and slot = ${nominee.slot}`;
+      return `${nominee.name} wins it.`;
+    });
   }, true);
 }

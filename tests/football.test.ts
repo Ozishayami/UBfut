@@ -3,6 +3,8 @@ import { champion, clock, currentSession, form, hasMatches, runOf, score, sessio
 import { dayKey, dayLabel, isDay, matchDays, shiftDay, type Show } from "../lib/days";
 import { phoneNumber } from "../lib/slots";
 import { clashWith, FRIENDLY, freeTimes, pitchMinutes, slots, TOURNAMENT } from "../lib/schedule";
+import { NOMINEES, outcome, PER_SPOT, SPOTS, stageOf } from "../lib/best-xi";
+import { sampleElections } from "../lib/sample-xi";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
@@ -261,5 +263,38 @@ describe("sample season", () => {
   });
   it("gives every player a distinct name", () => {
     expect(new Set(s.players.map((p) => p.name)).size).toBe(s.players.length);
+  });
+});
+
+describe("best XI", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const { elections: [open, past], votes } = sampleElections(now);
+  it("nominates 33 different players, three to a place, each in their own position", () => {
+    const position = new Map(sampleLeague(now).players.map((p) => [p.id, p.position]));
+    for (const e of [open, past]) {
+      expect(NOMINEES).toBe(33);
+      expect(new Set(e.nominees.map((n) => n.playerId)).size).toBe(33);
+      for (const s of SPOTS) {
+        const here = e.nominees.filter((n) => n.slot === s.slot);
+        expect(here).toHaveLength(PER_SPOT);
+        for (const n of here) expect(position.get(n.playerId!)).toBe(s.plays);
+      }
+    }
+  });
+  it("closes at its closing time", () => {
+    expect(stageOf({ ...open, opensAt: null, closesAt: null }, now)).toBe("nominating");
+    expect(stageOf(open, now)).toBe("voting");
+    expect(stageOf(open, new Date(open.closesAt!))).toBe("closed");
+  });
+  it("gives each place to the most votes, and leaves a tie until it is settled", () => {
+    expect(outcome(past, votes).every((p) => p.winner?.id === p.ranked[0].id)).toBe(true);
+    const [a, b, c] = past.nominees.filter((n) => n.slot === 1);
+    const keeper = (e: typeof past, v: [string, number][]) => outcome(e, new Map(v))[0];
+    const tied = keeper(past, [[a.id, 5], [b.id, 5], [c.id, 2]]);
+    expect([tied.winner, tied.level.length]).toEqual([null, 2]);
+    const pick = (id: string) => ({ ...past, nominees: past.nominees.map((n) => ({ ...n, picked: n.id === id })) });
+    expect(keeper(pick(b.id), [[a.id, 5], [b.id, 5]]).winner?.id).toBe(b.id);
+    expect(keeper(pick(c.id), [[a.id, 5], [b.id, 5], [c.id, 2]]).winner).toBeNull();
+    expect(keeper(past, []).winner).toBeNull();
   });
 });

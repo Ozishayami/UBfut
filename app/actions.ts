@@ -1,6 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import type { Result } from "@/app/admin/actions";
+import { SPOTS } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
 import { getLeague, usingSampleData } from "@/lib/data";
 import { dayKey, dayLabel, isDay, shiftDay } from "@/lib/days";
@@ -88,6 +89,35 @@ export async function requestPostponement(_: Result, form: FormData): Promise<Re
     refresh();
     return { done: "Request sent. The match stays as it is unless staff approve it." };
   } catch (e) {
+    console.error(e);
+    return { error: "That wasn’t sent. Check your connection and try again." };
+  }
+}
+
+/** Saves a full ballot, replacing any earlier one from this phone. */
+export async function castVotes(_: Result, form: FormData): Promise<Result> {
+  const electionId = String(form.get("electionId"));
+  const choices = SPOTS.map(({ slot }) => ({ slot, nomineeId: String(form.get(`slot${slot}`) ?? "") }));
+  const missing = SPOTS.filter((s) => !choices.find((c) => c.slot === s.slot)?.nomineeId);
+  if (missing.length) return { error: `Choose a player for every position. Still to choose: ${missing.map((s) => s.name.toLowerCase()).join(", ")}.` };
+  if (usingSampleData()) return { error: "This is the sample version, so votes aren’t being counted." };
+  try {
+    const device = await rememberDevice();
+    const open = await getSql().begin(async (tx) => {
+      // Shared lock: many can vote at once, but closing waits for them.
+      const [election] = await tx`select 1 from elections where id = ${electionId} and opens_at <= now() and closes_at > now() for share`;
+      if (!election) return false;
+      await tx`
+        insert into votes ${tx(choices.map((c) => ({ ...c, electionId, device })))}
+        on conflict (election_id, device, slot) do update set nominee_id = excluded.nominee_id`;
+      return true;
+    });
+    if (!open) return { error: "Voting has closed." };
+    refresh();
+    return { done: "Your votes are in. You can change them until voting closes." };
+  } catch (e) {
+    // A choice that isn't a nominee for that place.
+    if ((e as { code?: string }).code === "23503") return { error: "Those nominees have changed. Reload and choose again." };
     console.error(e);
     return { error: "That wasn’t sent. Check your connection and try again." };
   }

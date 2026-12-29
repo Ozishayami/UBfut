@@ -273,6 +273,43 @@ button:disabled { opacity: .6; }
 .subs h3 { margin: 0 0 .5rem; }
 .subs .list { margin: .75rem 0 1.25rem; }
 
+/* Best XI */
+.lede { max-width: 40rem; margin: 1rem 0 1.25rem; }
+.xi { height: 27rem; margin-inline: auto; }
+.xi .pitch-lines i:nth-child(1) { top: 50%; }
+.xi .pitch-lines i:nth-child(2) { width: 6rem; height: 6rem; }
+.xi .pitch-lines i:nth-child(3), .xi .pitch-lines i:nth-child(5) { height: 9rem; }
+.xi .pitch-lines i:nth-child(4), .xi .pitch-lines i:nth-child(6) { height: 3.6rem; }
+.xi li { display: grid; justify-items: center; gap: 3px; }
+.xi .spot { font-size: .8rem; }
+.spot.open { border: 2px dashed var(--muted); background: var(--surface); }
+.ballot-side .muted { margin-top: .5rem; text-align: center; font-weight: 600; }
+.ballot-form { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
+.ballot-form fieldset { display: grid; gap: .5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ballot-form legend { margin-bottom: .5rem; font-weight: 700; }
+.ballot-form label { position: relative; }
+.ballot-form input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ballot-form label > span { display: flex; align-items: center; gap: .75rem; min-height: 3.5rem; padding: .5rem .9rem; border-radius: 16px; background: var(--surface); }
+.ballot-form b { display: block; font-weight: 600; line-height: 1.25; }
+.ballot-form :checked + span { background: var(--fill); color: #fff; }
+.ballot-form :checked + span small { color: #fff; }
+.ballot-form :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ballot-form > button { min-height: 3.25rem; border-radius: 2rem; }
+@media (min-width: 60rem) { .ballot-form { margin-top: 0; } .ballot-side { position: sticky; top: 5rem; align-self: start; } }
+.tally { margin-top: 1.5rem; }
+.tally li { padding: .9rem 1rem 1rem; }
+.tally h2 { margin: 0 0 .25rem; font: 700 .935rem/1.3 "Sofia Sans Variable", system-ui, sans-serif; color: var(--muted); }
+.tally p { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem .75rem; padding: .35rem 0; }
+.tally p i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--muted); }
+.tally [data-won] { font-weight: 700; }
+.tally [data-won] i { background: var(--fill); }
+.vote { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.vote-go { flex: none; display: grid; place-items: center; min-height: 2.75rem; padding: 0 1.3rem; border-radius: 2rem; background: var(--fill); color: #fff; font-weight: 700; }
+.spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .5rem; margin-bottom: 1.25rem; }
+.spots a { padding: .55rem .8rem; border-radius: 12px; background: var(--surface); font-weight: 600; text-decoration: none; }
+.list + form.stack { margin-top: .75rem; }
+.spots a[aria-current], .spots a[aria-current] small { background: var(--fill); color: #fff; }
+
 /* Narrow phones */
 .spot-name { max-width: min(4.4rem, 17vw); }
 @media (max-width: 24rem) {

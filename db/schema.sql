@@ -185,6 +185,41 @@ create table if not exists postponements (
   created_at timestamptz not null default now()
 );
 
+-- Seasonal Best XI: one election a session. Voting is open between the two times.
+create table if not exists elections (
+  id text primary key check (id ~ '^[a-z0-9-]+$'),
+  season text not null unique,
+  opens_at timestamptz,
+  closes_at timestamptz,
+  check ((opens_at is null) = (closes_at is null))
+);
+
+-- Three players for each of the eleven places in lib/best-xi.ts. Names are copied
+-- so past elections still read right if a player or team is removed.
+create table if not exists nominees (
+  id text primary key default gen_random_uuid()::text,
+  election_id text not null references elections on delete cascade,
+  slot int not null check (slot between 1 and 11),
+  player_id text references players on delete set null,
+  name text not null,
+  team_id text references teams on delete set null,
+  team_name text not null,
+  -- Chosen by an admin when votes were level.
+  picked boolean not null default false,
+  unique (election_id, player_id),
+  unique (id, election_id, slot)
+);
+
+-- One vote for each place from each phone; device is the same hash as in bookings.
+create table if not exists votes (
+  election_id text not null,
+  device text not null,
+  slot int not null,
+  nominee_id text not null,
+  primary key (election_id, device, slot),
+  foreign key (nominee_id, election_id, slot) references nominees (id, election_id, slot) on delete cascade
+);
+
 create table if not exists staff (
   id text primary key default gen_random_uuid()::text,
   email text not null unique check (email = lower(email)),
@@ -227,5 +262,8 @@ alter table pitch enable row level security;
 alter table bookings enable row level security;
 alter table postponements enable row level security;
 alter table moves enable row level security;
+alter table elections enable row level security;
+alter table nominees enable row level security;
+alter table votes enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

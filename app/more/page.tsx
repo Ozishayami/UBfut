@@ -4,6 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "More" };
 
 const LINKS = [
+  ["/best-xi", "Seasonal Best XI", "Vote for the best player in each position"],
   ["/teams", "Teams", "Every faculty and its departments"],
   ["/players", "Players", "Search the registered players"],
   ["/bookings", "Your bookings", "What you’ve booked, and requests to postpone"],
