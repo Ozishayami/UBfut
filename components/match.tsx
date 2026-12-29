@@ -88,42 +88,35 @@ export function MatchRow({ match, league, showDay }: { match: Match; league: Lea
   );
 }
 
-/** One match across a line: home side, time or score, away side. */
-export function MatchLine({ match, league }: { match: Match; league: League }) {
+/** One match as a card: when and where on the left, the two sides facing each other. */
+export function MatchCard({ match, league }: { match: Match; league: League }) {
   const s = score(match, league.events);
   const live = isLive(match);
   const played = match.status === "finished" || live;
   const home = teamOf(league, match.homeTeamId);
   const away = teamOf(league, match.awayTeamId);
   const pens = pensText(match, league);
+  const side = (team: Team) => (
+    <span className="card-side">
+      <Badge team={team} large />
+      <span>{wrappable(team.name)}</span>
+      {live && <LiveStats match={match} league={league} teamId={team.id} />}
+    </span>
+  );
   return (
     <li>
-      <Link href={`/matches/${match.id}`} className="line">
-        <span className="line-team home">{wrappable(home.name)}</span>
-        <Badge team={home} />
-        <span className="line-mid">
-          {played && <b>{s.home}<span className="sr"> to </span><i aria-hidden="true">–</i>{s.away}</b>}
-          {match.status === "finished" ? <small>Full time</small> : <MatchState match={match} league={league} />}
+      <Link href={`/matches/${match.id}`} className="match-card">
+        <span className="card-when">
+          <b>{formatTime(match.kickoff)}</b>
+          <span className="pill" data-live={live ? "" : undefined}>{match.status === "scheduled" ? "Upcoming" : <MatchState match={match} league={league} />}</span>
         </span>
-        <Badge team={away} />
-        <span className="line-team">{wrappable(away.name)}</span>
-        {live && <span className="line-stats home"><LiveStats match={match} league={league} teamId={home.id} /></span>}
-        {live && <span className="line-stats away"><LiveStats match={match} league={league} teamId={away.id} /></span>}
-        {pens && <small className="line-pens">{pens}</small>}
+        {side(home)}
+        <span className="card-mid">{played ? <b>{s.home}<span className="sr"> to </span><i aria-hidden="true">–</i>{s.away}</b> : "vs"}</span>
+        {side(away)}
+        <small className="card-meta">{competitionOf(league, match).name}, {match.round}{pens && `. ${pens}`}</small>
       </Link>
     </li>
   );
-}
-
-/** Matches grouped under day headings, in the order given. */
-export function MatchDays({ matches, league }: { matches: Match[]; league: League }) {
-  const days = Map.groupBy(matches, (m) => formatDay(m.kickoff));
-  return [...days].map(([day, list]) => (
-    <section key={day} className="day">
-      <h3>{day}</h3>
-      <ul className="list">{list.map((m) => <MatchRow key={m.id} match={m} league={league} />)}</ul>
-    </section>
-  ));
 }
 
 /** The match as a strand of beads: home events above the string, away below. */

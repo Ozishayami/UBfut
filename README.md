@@ -33,7 +33,8 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 - `db/schema.sql`: tables. Scores are never stored; they are counted from `match_events`.
 - `lib/data.ts`: loads the season from Postgres or the sample.
 - `app/route.ts`: opens the site on Matches when there is one live or to play, otherwise on News.
-- `lib/days.ts`: which day the Matches screen opens on and what it lists.
+- `lib/days.ts`: what each Matches tab lists, day by day.
+- `lib/slots.ts`, `lib/bookings.ts`: which hours of the pitch are free, and booking requests. Anyone can ask; staff confirm.
 - `lib/faculties.ts`: the faculties and departments a new database starts with.
 - `lib/tournaments.ts`: the cups that are always listed. Each session of a cup is a row in `competitions`.
 - `lib/lineups.ts`: formations, pitch positions, who is on the pitch.
@@ -43,7 +44,7 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 
 ## Staff area
 
-`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments and news. Public pages pick up changes within about 20 seconds. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
+`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
 
 - `lib/auth.ts`: sign-in and sessions. Every admin page and action calls `requireStaff()`.
 - `app/admin/actions.ts`: every write.

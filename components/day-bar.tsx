@@ -3,41 +3,42 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-type Day = { key: string; label: string };
-
-/** Swipeable row of days, with the chosen one kept in the middle. */
-export function DayStrip({ days, chosen }: { days: Day[]; chosen: string | null }) {
+/** Swipeable row of days; the chosen one is brought to the middle. */
+export function DayStrip({ days, chosen }: { days: { key: string; label: string; number: number; weekday: string; href: string }[]; chosen: string }) {
   const ref = useRef<HTMLElement>(null);
-  const first = days[0].key;
   useEffect(() => {
     const strip = ref.current;
-    const link = strip?.querySelector<HTMLElement>("[data-middle]");
+    const link = strip?.querySelector<HTMLElement>("[aria-current]");
     if (strip && link) strip.scrollLeft = link.offsetLeft - (strip.clientWidth - link.offsetWidth) / 2;
-  }, [chosen, first]);
-  const middle = days[Math.floor(days.length / 2)].key;
+  }, [chosen]);
   return (
     <nav className="days" aria-label="Day" ref={ref}>
-      {days.map((d) => (
-        <Link key={d.key} href={`/matches?day=${d.key}`} scroll={false} data-middle={d.key === middle ? "" : undefined} aria-current={d.key === chosen ? "date" : undefined}>{d.label}</Link>
-      ))}
+      {days.map((d) => <Link key={d.key} href={d.href} scroll={false} aria-label={d.label} aria-current={d.key === chosen ? "date" : undefined}><b>{d.number}</b>{d.weekday}</Link>)}
     </nav>
   );
 }
 
-/** Calendar button; the date field sits invisibly on top so the phone's own picker opens. */
-export function DayPicker({ value, today }: { value: string; today: string }) {
+/** Date button for Matches; the field sits invisibly on top so the phone's own calendar opens. */
+export function DayPicker({ value, label, today, tournament }: { value: string; label: string; today: string; tournament?: string }) {
   const router = useRouter();
   return (
-    <label className="picker">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V20H4zM4 9h16M8 3v3M16 3v3" /></svg>
-      <b aria-hidden="true">{Number(today.slice(8))}</b>
-      <span className="sr">Choose a date</span>
+    <label className="chip picker">
+      <span><span className="sr">Date: </span>{label}</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V20H4zM4 9.5h16M8 3v3M16 3v3" /></svg>
       <input
         type="date"
         key={value}
         defaultValue={value}
         onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* older browsers open it themselves */ } }}
-        onChange={(e) => { if (e.target.value) router.push(`/matches?day=${e.target.value}`, { scroll: false }); }}
+        onChange={(e) => {
+          const day = e.target.value;
+          if (!day) return;
+          const q = new URLSearchParams({ day });
+          // A day that has gone only has results.
+          if (day < today) q.set("show", "completed");
+          if (tournament) q.set("tournament", tournament);
+          router.push(`/matches?${q}`, { scroll: false });
+        }}
       />
     </label>
   );

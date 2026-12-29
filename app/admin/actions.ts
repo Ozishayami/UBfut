@@ -2,9 +2,11 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff, signIn, signOut } from "@/lib/auth";
+import { confirmedHours, getPitch } from "@/lib/bookings";
 import { forgetLeague, queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
 import { FORMATIONS, MIN_STARTERS, onPitch } from "@/lib/lineups";
+import { slots } from "@/lib/slots";
 import type { Status } from "@/lib/types";
 
 export type Result = { error?: string; done?: string } | null;
@@ -356,5 +358,39 @@ export async function removeNews(_: Result, form: FormData) {
   return write(async () => {
     await getSql()`delete from news where id = ${String(form.get("id"))}`;
     return "Story removed.";
+  });
+}
+
+export async function savePitch(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const opens = whole(form, "opens", "Opening hour", 0, 23);
+    const closes = whole(form, "closes", "Closing hour", 1, 24);
+    const price = whole(form, "price", "Price", 0, 1_000_000);
+    if (closes <= opens) throw new Invalid("The pitch must close after it opens.");
+    await sql`insert into pitch ${sql({ opens, closes, price })} on conflict (id) do update set opens = excluded.opens, closes = excluded.closes, price = excluded.price`;
+    return "Saved. People can book now.";
+  });
+}
+export async function answerBooking(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const answer = oneOf(form, "answer", "answer", ["confirmed", "declined"]);
+    return sql.begin(async (tx) => {
+      const [booking] = await tx<{ id: string; day: string; hour: number; status: string }[]>`
+        select id, to_char(day, 'YYYY-MM-DD') as day, hour, status from bookings where id = ${String(form.get("id"))} for update`;
+      if (!booking || booking.status === "declined") throw new Invalid("That request was already answered.");
+      if (answer === "confirmed") {
+        // Locking the pitch makes two staff confirming at once take turns.
+        await tx`select 1 from pitch for update`;
+        const pitch = await getPitch(tx);
+        if (!pitch) throw new Invalid("Set the pitch’s hours and price first.");
+        const taken = await confirmedHours(booking.day, tx);
+        const slot = slots(pitch, booking.day, taken, await queryLeague(tx), new Date()).find((s) => s.hour === booking.hour);
+        if (slot?.state !== "free") throw new Invalid("That time is taken by a match or another booking, or has passed.");
+      }
+      await tx`update bookings set status = ${answer} where id = ${booking.id}`;
+      return answer === "confirmed" ? "Confirmed. Let them know." : "Removed. Let them know.";
+    });
   });
 }

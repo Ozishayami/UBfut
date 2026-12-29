@@ -38,7 +38,7 @@ export default async function ManageFixtures() {
             <label>Home team<select name="homeTeamId" required defaultValue="">{blank}{teams}</select></label>
             <label>Away team<select name="awayTeamId" required defaultValue="">{blank}{teams}</select></label>
             <label>Kick-off<input type="datetime-local" name="kickoff" required /></label>
-            <label>Venue<input name="venue" required /></label>
+            <label>Venue<input name="venue" required defaultValue="University pitch" /></label>
           </ActionForm>
         </section>
       </div>

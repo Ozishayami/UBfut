@@ -29,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="wrap top-row">
             <Link href="/" prefetch={false} className="brand">UBfut <span>University of Benin</span></Link>
             <Suspense fallback={<NavBar path={null} />}><Nav /></Suspense>
+            <Link href="/search" className="round" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM15.5 15.5L20 20" /></svg></Link>
           </div>
         </header>
         <main id="main" className="wrap">

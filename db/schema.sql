@@ -120,6 +120,34 @@ create table if not exists news (
   published_at timestamptz not null default now()
 );
 
+-- The one pitch people can ask to book. A single row; none means booking is closed.
+create table if not exists pitch (
+  id boolean primary key default true check (id),
+  -- Hours are on the 24-hour clock.
+  opens int not null check (opens between 0 and 23),
+  closes int not null check (closes between 1 and 24),
+  -- Naira for one hour.
+  price int not null check (price >= 0),
+  check (opens < closes)
+);
+
+-- Holds names and phone numbers: only the staff area may show them. Rows go
+-- about a month after the day booked.
+create table if not exists bookings (
+  id text primary key default gen_random_uuid()::text,
+  day date not null,
+  hour int not null check (hour between 0 and 23),
+  name text not null,
+  phone text not null,
+  purpose text not null,
+  -- What the hour cost when they asked, in naira.
+  price int not null check (price >= 0),
+  status text not null default 'requested' check (status in ('requested', 'confirmed', 'declined')),
+  created_at timestamptz not null default now()
+);
+-- Many can ask for an hour; only one can have it.
+create unique index if not exists bookings_confirmed on bookings (day, hour) where status = 'confirmed';
+
 create table if not exists staff (
   id text primary key default gen_random_uuid()::text,
   email text not null unique check (email = lower(email)),
@@ -152,5 +180,7 @@ alter table lineups enable row level security;
 alter table lineup_players enable row level security;
 alter table substitutions enable row level security;
 alter table news enable row level security;
+alter table pitch enable row level security;
+alter table bookings enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

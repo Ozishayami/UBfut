@@ -12,7 +12,7 @@ const FACULTY_SIDES = ["engineering", "law", "medicine", "social-sciences", "man
 const FIRST = ["Osaze", "Efosa", "Chidi", "Tunde", "Ọsagie", "Emeka", "Ibrahim", "Nosa", "Kelechi", "Femi", "Uyi", "Tega", "Aminu", "Eghosa", "Ifeanyi", "Segun", "Oghenero", "Imade"];
 const LAST = ["Igbinedo", "Okafor", "Adewale", "Ẹhigie", "Omoregie", "Eze", "Bello", "Aigbe", "Nwosu", "Ogunleye", "Osadolor", "Efe", "Musa", "Idahosa", "Uche", "Balogun", "Oghogho", "Iyamu", "Danjuma"];
 const SQUAD: Position[] = ["GK", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "FW", "FW", "FW", "GK", "MF", "DF"];
-const VENUES = ["Main Bowl, Ugbowo", "Sports Complex, Ugbowo", "Ekehuan Campus Pitch"];
+const VENUE = "University pitch";
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -58,7 +58,7 @@ export function sampleLeague(now = new Date()): League {
   };
   const addMatch = (m: Pick<Match, "id" | "competitionId" | "round" | "homeTeamId" | "awayTeamId"> & Partial<Match> & { kickoff: string }) => {
     const match: Match = {
-      venue: VENUES[matches.length % VENUES.length],
+      venue: VENUE,
       status: "scheduled",
       periodStartedAt: null,
       homePens: null,
@@ -108,10 +108,10 @@ export function sampleLeague(now = new Date()): League {
         addEvent(base.id, pair[1], 40, "yellow");
         addEvent(base.id, pair[0], 57, "goal");
       } else if (round === 3 && i === 1) {
-        addMatch({ ...base, kickoff: ago(24), status: "first_half", periodStartedAt: ago(23) });
+        addMatch({ ...base, kickoff: ago(210), status: "finished" });
         addEvent(base.id, pair[1], 9, "penalty");
       } else if (round === 3) {
-        addMatch({ ...base, kickoff: new Date(nextHour + (i - 1) * 60 * MIN).toISOString() });
+        addMatch({ ...base, kickoff: new Date(nextHour + (2 * i - 3) * 60 * MIN).toISOString() });
       } else {
         addMatch({ ...base, kickoff: at((round - 3) * 7 + (i > 1 ? 1 : 0), i % 2 ? 13 : 15) });
       }
@@ -130,7 +130,7 @@ export function sampleLeague(now = new Date()): League {
     winners.push(goals(home) >= goals(away) ? home : away);
   }
   for (let i = 0; i < 2; i++) {
-    addMatch({ id: `cup-sf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: new Date(nextHour + (i + 2) * 60 * MIN).toISOString() });
+    addMatch({ id: `cup-sf${i + 1}`, competitionId: "sophomore-cup-2026-27", round: "Semi-final", homeTeamId: winners[i * 2], awayTeamId: winners[i * 2 + 1], kickoff: at(1, i ? 15 : 13) });
   }
 
   // Last session's VC Cup, played to the final. The next is a session away.

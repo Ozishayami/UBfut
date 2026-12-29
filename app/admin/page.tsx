@@ -15,6 +15,7 @@ const LINKS = [
   ["/admin/players", "Players", "Register players"],
   ["/admin/tournaments", "Tournaments", "Write each cup’s details and set up its sessions"],
   ["/admin/teams", "Faculties and departments", "Add, rename or remove them"],
+  ["/admin/bookings", "Pitch bookings", "Answer requests and set the pitch’s hours and price"],
   ["/admin/news", "News", "Publish stories"],
 ] as const;
 

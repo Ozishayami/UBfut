@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { champion, clock, currentSession, form, hasMatches, runOf, score, sessionsOf, standings, topScorers } from "../lib/football";
-import { dayKey, dayLabel, isDay, matchesOn, openingDay, shiftDay } from "../lib/days";
+import { dayKey, dayLabel, isDay, matchDays, shiftDay, type Show } from "../lib/days";
+import { phoneNumber, slots } from "../lib/slots";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
@@ -127,16 +128,34 @@ describe("days", () => {
     expect([-1, 0, 1].map((n) => dayLabel(shiftDay(today, n), today))).toEqual(["Yesterday", "Today", "Tomorrow"]);
     expect(dayLabel("2027-01-03", today)).toMatch(/^Sun,? 3 Jan$/);
   });
-  it("opens on today, else the next day with a match, else today", () => {
-    const later = on("l", "2027-01-09T15:00:00Z");
-    expect(openingDay(today, league([on("t", "2027-01-01T15:00:00Z"), later], []))).toBe(today);
-    expect(openingDay(today, league([on("p", "2026-12-20T15:00:00Z", "finished"), later], []))).toBe("2027-01-09");
-    expect(openingDay(today, league([], []))).toBe(today);
+  it("puts live matches under today and past postponed ones last", () => {
+    const l = league([on("p", "2026-12-20T15:00:00Z", "postponed"), on("y", "2026-12-31T15:00:00Z", "first_half"), on("n", "2027-01-09T15:00:00Z"), on("f", "2026-12-30T15:00:00Z", "finished"), on("g", "2026-12-31T15:00:00Z", "finished")], []);
+    const ids = (show: Show, only = {}) => matchDays(l, today, show, only).map(([d, list]) => [d, ...list.map((m) => m.id)].join(" "));
+    expect(ids("upcoming")).toEqual(["2027-01-01 y", "2027-01-09 n", "2026-12-20 p"]);
+    expect(ids("live")).toEqual(["2027-01-01 y"]);
+    expect(ids("completed")).toEqual(["2026-12-31 g", "2026-12-30 f"]);
+    expect(ids("upcoming", { day: "2027-01-09" })).toEqual(["2027-01-09 n"]);
+    expect(ids("upcoming", { tournamentId: "other" })).toEqual([]);
   });
-  it("lists a late-starting live match under today", () => {
-    const l = league([on("y", "2026-12-31T15:00:00Z", "first_half")], []);
-    expect(matchesOn(today, today, l)).toHaveLength(1);
-    expect(matchesOn("2026-12-31", today, l)).toHaveLength(0);
+});
+
+describe("pitch slots", () => {
+  const pitch = { opens: 7, closes: 19, price: 5000 };
+  const free = (day: string, taken: number[], matches: Match[], now = "2027-01-01T09:30:00Z") => slots(pitch, day, taken, league(matches, []), new Date(now)).filter((s) => s.state === "free").map((s) => s.hour);
+  it("drops hours that are booked, past, or needed for a match there", () => {
+    expect(free("2027-01-02", [], [])).toHaveLength(12);
+    expect(free("2027-01-02", [7, 8], [])[0]).toBe(9);
+    expect(slots(pitch, "2027-01-02", [7], league([], []), new Date("2027-01-01T09:30:00Z"))[0]).toEqual({ hour: 7, state: "booked" });
+    expect(free("2026-12-31", [], [])).toEqual([]);
+    // 9:30 UTC is 10:30 in Benin City.
+    expect(free("2027-01-01", [], [])[0]).toBe(11);
+    const at = (status: Match["status"]) => match({ kickoff: "2027-01-02T14:30:00Z", status });
+    expect(free("2027-01-02", [], [at("scheduled")])).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 18]);
+    expect(free("2027-01-02", [], [at("postponed")])).toHaveLength(12);
+  });
+  it("accepts Nigerian phone numbers however they are typed", () => {
+    expect(["0803 123 4567", "+234 803 123 4567", "2348031234567"].map(phoneNumber)).toEqual(Array(3).fill("08031234567"));
+    expect(["", "12345", "0803123456", "abc"].map(phoneNumber)).toEqual([null, null, null, null]);
   });
 });
 
