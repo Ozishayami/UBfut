@@ -20,6 +20,7 @@ const LINKS = [
   ["/admin/bookings", "Pitch bookings", "Answer requests, set hours and price, see the history"],
   ["/admin/postponements", "Requests to postpone", "Approve or decline them"],
   ["/admin/news", "News", "Publish stories"],
+  ["/admin/staff", "Staff", "See who can approve postponements"],
 ] as const;
 
 export default async function Admin() {
@@ -35,7 +36,7 @@ export default async function Admin() {
   return (
     <>
       <h1>Staff area</h1>
-      <div className="head"><p>Signed in as {staff.name}</p><form action={logOut}><button type="submit" className="quiet">Sign out</button></form></div>
+      <div className="head"><p>Signed in as {staff.name}{staff.admin && ", admin"}</p><form action={logOut}><button type="submit" className="quiet">Sign out</button></form></div>
       <div className="split">
         <div>
           {groups.map(([title, matches]) => matches.length > 0 && (

@@ -11,13 +11,13 @@ const SESSION_DAYS = 14;
 const MAX_FAILURES = 10;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export type Staff = { id: string; name: string };
+export type Staff = { id: string; name: string; admin: boolean };
 
 const currentStaff = cache(async (): Promise<Staff | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token || !process.env.DATABASE_URL) return null;
   const [staff] = await getSql()<Staff[]>`
-    select staff.id, staff.name from sessions join staff on staff.id = sessions.staff_id
+    select staff.id, staff.name, staff.admin from sessions join staff on staff.id = sessions.staff_id
     where token_hash = ${hashToken(token)} and expires_at > now()`;
   return staff ?? null;
 });

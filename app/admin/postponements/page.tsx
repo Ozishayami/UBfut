@@ -14,7 +14,7 @@ import { answerPostponement } from "../actions";
 export const metadata: Metadata = { title: "Requests to postpone" };
 
 export default async function Postponements() {
-  await requireStaff();
+  const staff = await requireStaff();
   const [league, all] = await Promise.all([getLeague(), allPostponements()]);
   const rows = all.flatMap((request) => {
     const match = league.matches.find((m) => m.id === request.matchId);
@@ -43,14 +43,14 @@ export default async function Postponements() {
             return (
               <li key={request.id} className="request">
                 <div>{about(request, match)}<p>Prefers {when(preferred)}. {free ? "The pitch is free then." : "That’s taken now, so approving moves it to the next free time."}</p></div>
-                <ActionForm action={answerPostponement} submit="Approve">{id}<input type="hidden" name="answer" value="approved" /></ActionForm>
-                <ActionForm action={answerPostponement} submit="Decline" quiet confirm="Decline this request?">{id}<input type="hidden" name="answer" value="declined" /></ActionForm>
+                {staff.admin && <><ActionForm action={answerPostponement} submit="Approve">{id}<input type="hidden" name="answer" value="approved" /></ActionForm>
+                <ActionForm action={answerPostponement} submit="Decline" quiet confirm="Decline this request?">{id}<input type="hidden" name="answer" value="declined" /></ActionForm></>}
               </li>
             );
           })}
         </ul>
       ) : <p className="empty">No requests waiting.</p>}
-      <p className="muted">Approving moves the match straight away. The site doesn’t message anyone, so call both teams.</p>
+      <p className="muted">{staff.admin ? "Approving moves the match straight away. The site doesn’t message anyone, so call both teams." : "Only an admin can approve or decline these."}</p>
       {past.length > 0 && <section><h2>Answered</h2><ul className="list">{past.map(({ request, match }) => <li key={request.id} className="request">{about(request, match)}<b>{{ requested: "Not answered", approved: "Approved", declined: "Declined" }[request.status]}</b></li>)}</ul></section>}
       <p className="back"><Link href="/admin">Staff area</Link></p>
     </>

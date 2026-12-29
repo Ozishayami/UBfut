@@ -190,9 +190,13 @@ create table if not exists staff (
   email text not null unique check (email = lower(email)),
   name text not null,
   password_hash text not null,
+  -- Admins alone postpone and void matches, and choose the other admins.
+  admin boolean not null default false,
   failed_sign_ins int not null default 0,
   locked_until timestamptz
 );
+
+alter table staff add column if not exists admin boolean not null default false;
 
 -- Only a hash of the session token is kept, so a leaked table cannot sign anyone in.
 create table if not exists sessions (

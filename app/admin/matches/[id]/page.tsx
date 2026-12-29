@@ -31,7 +31,7 @@ const NEXT = {
 const KINDS = { goal: "Goal", penalty: "Penalty scored", own_goal: "Own goal", yellow: "Yellow card", red: "Red card" };
 
 export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[id]">) {
-  await requireStaff();
+  const staff = await requireStaff();
   const [league, { id }, pitch] = await Promise.all([getLeague(), params, getPitch()]);
   const match = league.matches.find((m) => m.id === id);
   if (!match) notFound();
@@ -141,7 +141,7 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
           </ActionForm>
         </section>
       )}
-      {match.status !== "void" && (
+      {staff.admin && match.status !== "void" && (
         <section>
           <h2>{started ? "Void this match" : match.status === "postponed" ? "Set a new time" : "Postpone"}</h2>
           <ActionForm action={started ? voidMatch : postponeMatch} submit={started ? "Void and replay" : match.status === "postponed" ? "Set new time" : "Postpone"} confirm={started ? "Void this match? Its result stops counting and this can’t be undone." : undefined} className="stack">
@@ -156,7 +156,7 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
         <h2>Match details</h2>
         <ActionForm action={saveMatchDetails} submit="Save details" className="stack" key={`${match.kickoff} ${match.venue} ${match.round} ${match.halfMinutes} ${match.breakMinutes}`}>
           {matchId}
-          {match.status !== "postponed" && <label>Kick-off<input type="datetime-local" name="kickoff" required defaultValue={toLocalInput(match.kickoff)} /></label>}
+          {staff.admin && match.status !== "postponed" && <label>Kick-off<input type="datetime-local" name="kickoff" required defaultValue={toLocalInput(match.kickoff)} /></label>}
           <TimingFields timing={match} />
           <label>Venue<input name="venue" required defaultValue={match.venue} /></label>
           {competition && <label>Round<input name="round" required defaultValue={match.round} /></label>}

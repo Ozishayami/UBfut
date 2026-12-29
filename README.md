@@ -46,7 +46,7 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 
 ## Staff area
 
-`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
+`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. The first account is an admin. Only admins can postpone, void or move matches, answer requests to postpone, and make other staff admins, under Staff. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
 
 - `lib/auth.ts`: sign-in and sessions. Every admin page and action calls `requireStaff()`.
 - `app/admin/actions.ts`: every staff write. Anything that takes pitch time goes through `withPitch()`, one at a time.

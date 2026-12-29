@@ -36,11 +36,12 @@ try {
     if (!email?.includes("@") || !name) throw new Error("Usage: npm run db:staff -- <email> <name>");
     const password = randomBytes(12).toString("base64url");
     const passwordHash = await hashPassword(password);
-    const [{ id }] = await sql`
-      insert into staff (email, name, password_hash) values (${email}, ${name}, ${passwordHash})
+    const [{ id, admin }] = await sql`
+      insert into staff (email, name, password_hash, admin) values (${email}, ${name}, ${passwordHash}, not exists (select 1 from staff where admin))
       on conflict (email) do update set name = excluded.name, password_hash = excluded.password_hash, failed_sign_ins = 0, locked_until = null
-      returning id`;
+      returning id, admin`;
     await sql`delete from sessions where staff_id = ${id}`;
+    if (admin) console.log("This account is an admin: it can postpone and void matches, and choose other admins.");
     console.log(`${email} can sign in at /admin with this password (shown once): ${password}`);
   } else {
     const [{ count }] = await sql`select count(*)::int as count from competitions`;

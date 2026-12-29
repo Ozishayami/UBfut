@@ -1,7 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireStaff, signIn, signOut } from "@/lib/auth";
+import { requireStaff, signIn, signOut, type Staff } from "@/lib/auth";
 import { getPitch } from "@/lib/bookings";
 import { forgetLeague, queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
@@ -47,11 +47,12 @@ const slug = (name: string) => {
 };
 
 /** Checks sign-in, runs the write, turns expected failures into messages. */
-async function write(run: () => Promise<string>): Promise<Result> {
-  await requireStaff();
+async function write(run: (staff: Staff) => Promise<string>, adminOnly = false): Promise<Result> {
+  const staff = await requireStaff();
+  if (adminOnly && !staff.admin) return { error: "Only an admin can do this." };
   let done: string;
   try {
-    done = await run();
+    done = await run(staff);
   } catch (e) {
     if (e instanceof Invalid) return { error: e.message };
     const code = (e as { code?: string }).code;
@@ -177,14 +178,15 @@ export async function savePenalties(_: Result, form: FormData) {
   });
 }
 export async function saveMatchDetails(_: Result, form: FormData) {
-  return write(async () => {
+  return write(async (staff) => {
     const matchId = String(form.get("matchId"));
     const details = { venue: text(form, "venue", "Venue"), ...timing(form) };
     await withPitch(async (sql, { league, hours }) => {
       const match = league.matches.find((m) => m.id === matchId);
       if (!match) throw new Invalid("That match no longer exists.");
       // A match without a time yet gets one by rescheduling it, below.
-      const at = match.status === "postponed" ? new Date(match.kickoff) : kickoff(form);
+      const at = match.status === "postponed" || !form.has("kickoff") ? new Date(match.kickoff) : kickoff(form);
+      if (!staff.admin && at.getTime() !== Date.parse(match.kickoff)) throw new Invalid("Only an admin can change when a match is played.");
       if (match.status === "scheduled") refuseClash(league, hours, at, details, matchId);
       await sql`update matches set ${sql({ ...details, kickoff: at, round: match.competitionId ? text(form, "round", "Round") : "" })} where id = ${matchId}`;
     });
@@ -466,7 +468,7 @@ export async function postponeMatch(_: Result, form: FormData) {
       await reschedule(tx, match, to, reason);
       return to ? `Moved to ${when(to)}. Let both teams know.` : "Postponed. Choose a new time when you’re ready.";
     });
-  });
+  }, true);
 }
 async function reschedule(tx: Tx, match: Match, to: string | null, reason: string) {
   await tx`update matches set status = ${to ? "scheduled" : "postponed"}, kickoff = ${to ?? match.kickoff} where id = ${match.id}`;
@@ -487,7 +489,7 @@ export async function answerPostponement(_: Result, form: FormData) {
       await reschedule(tx, match, to, "");
       return `Approved. Moved to ${when(to)}. Let both teams know.`;
     });
-  });
+  }, true);
 }
 
 /** Cancels a result. The match stays in the history and a replay takes its place. */
@@ -507,7 +509,7 @@ export async function voidMatch(_: Result, form: FormData) {
       await tx`insert into moves ${tx({ matchId: match.id, kind: "voided", fromKickoff: match.kickoff, toKickoff: to, reason })}`;
       return to ? `Voided. The replay is ${when(to)}. Let both teams know.` : "Voided. Choose a time for the replay when you’re ready.";
     });
-  });
+  }, true);
 }
 
 /** Changes how long a session's matches last, including those still to play. */
@@ -528,4 +530,16 @@ export async function saveSessionTiming(_: Result, form: FormData) {
     });
     return "Saved for every match still to play.";
   });
+}
+
+export async function setAdmin(_: Result, form: FormData) {
+  return write(async (staff) => {
+    const id = String(form.get("id"));
+    // Nobody can drop their own access, so there is always an admin left.
+    if (id === staff.id) throw new Invalid("Another admin has to change your access.");
+    const admin = form.get("admin") === "yes";
+    const [person] = await getSql()`update staff set admin = ${admin} where id = ${id} returning name`;
+    if (!person) throw new Invalid("That account no longer exists.");
+    return admin ? `${person.name} is now an admin.` : `${person.name} is no longer an admin.`;
+  }, true);
 }
