@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { TimingFields } from "@/components/timing-fields";
 import { TournamentFields } from "@/components/tournament-fields";
 import { requireStaff } from "@/lib/auth";
 import { getLeague } from "@/lib/data";
 import { departmentsOf, facultiesOf, sessionsOf } from "@/lib/football";
+import { TOURNAMENT } from "@/lib/schedule";
 import type { Team } from "@/lib/types";
-import { addSession, saveTournament } from "../../actions";
+import { addSession, saveSessionTiming, saveTournament } from "../../actions";
 
 export const metadata: Metadata = { title: "Manage tournament" };
 
@@ -48,7 +50,7 @@ export default async function ManageTournament({ params, searchParams }: PagePro
               <label>Session<input name="season" required maxLength={20} placeholder="2026/27" /></label>
               <label>Name, if different<input name="name" maxLength={60} placeholder={faculty ? `${faculty.name} ${tournament.name}` : tournament.name} /></label>
               <label>Format<select name="format"><option value="league">League table</option><option value="knockout">Knockout</option></select></label>
-              <label>Minutes per half<input type="number" name="halfMinutes" min={5} max={45} defaultValue={45} required /></label>
+              <TimingFields timing={TOURNAMENT} />
               <fieldset>
                 <legend>Teams taking part</legend>
                 <Checks teams={faculty ? departmentsOf(faculty.id, league) : faculties} checked={!!faculty} />
@@ -59,9 +61,22 @@ export default async function ManageTournament({ params, searchParams }: PagePro
               </fieldset>
             </ActionForm>
           )}
-          {!(tournament.perFaculty && !faculty) && <p className="muted">{sessions.length ? `Already added: ${sessions.map((c) => `${c.name} ${c.season}`).join(", ")}.` : "No sessions yet."}</p>}
-        </section>
+                  </section>
       </div>
+      {sessions.length > 0 && (
+        <section>
+          <h2>Match length</h2>
+          <div className="split even">
+            {sessions.map((c) => (
+              <div key={c.id}>
+                <h3>{c.name} {c.season}</h3>
+                <ActionForm action={saveSessionTiming} submit="Save length" className="stack" keep><input type="hidden" name="id" value={c.id} /><TimingFields timing={c} /></ActionForm>
+              </div>
+            ))}
+          </div>
+          <p className="muted">This changes matches still to play. One match can be given its own length on its page.</p>
+        </section>
+      )}
       <p className="back"><Link href={faculty ? `/admin/tournaments/${id}` : "/admin/tournaments"}>{faculty ? "All faculties" : "All tournaments"}</Link></p>
     </>
   );

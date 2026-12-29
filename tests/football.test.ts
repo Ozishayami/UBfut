@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { champion, clock, currentSession, form, hasMatches, runOf, score, sessionsOf, standings, topScorers } from "../lib/football";
 import { dayKey, dayLabel, isDay, matchDays, shiftDay, type Show } from "../lib/days";
-import { phoneNumber, slots } from "../lib/slots";
+import { phoneNumber } from "../lib/slots";
+import { clashWith, FRIENDLY, freeTimes, pitchMinutes, slots, TOURNAMENT } from "../lib/schedule";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
@@ -9,14 +10,15 @@ import type { League, Match, MatchEvent } from "../lib/types";
 
 const match = (over: Partial<Match> = {}): Match => ({
   id: "m", competitionId: "l", round: "Round 1", homeTeamId: "a", awayTeamId: "b", kickoff: "2027-01-01T15:00:00.000Z",
-  venue: "", status: "finished", periodStartedAt: null, homePens: null, awayPens: null, ...over,
+  venue: "", status: "finished", periodStartedAt: null, homePens: null, awayPens: null, halfMinutes: 45, breakMinutes: 15, breakStartedAt: null, replayOf: null, ...over,
 });
 let id = 0;
 const event = (teamId: string, kind: MatchEvent["kind"] = "goal", matchId = "m"): MatchEvent => ({ id: String(id++), matchId, teamId, playerId: `${teamId}1`, minute: 10, kind });
 const league = (matches: Match[], events: MatchEvent[]): League => ({
   tournaments: [{ id: "t", name: "T", played: "", openTo: "", perFaculty: false, squadSize: null, about: "" }],
-  competitions: [{ id: "l", tournamentId: "t", facultyId: null, name: "L", format: "league", season: "", halfMinutes: 45, teamIds: ["a", "b", "c"] }],
+  competitions: [{ id: "l", tournamentId: "t", facultyId: null, name: "L", format: "league", season: "", halfMinutes: 45, breakMinutes: 15, teamIds: ["a", "b", "c"] }],
   teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000", facultyId: null })),
+  guests: [], moves: [],
   players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, shirtNumber: 9, position: "FW", level: 100 })),
   matches, events, lineups: [], substitutions: [], news: [],
 });
@@ -31,14 +33,25 @@ describe("clock", () => {
   const start = "2027-01-01T15:00:00.000Z";
   const after = (min: number) => new Date(Date.parse(start) + min * 60_000);
   it("counts from the start of the current half", () => {
-    expect(clock(match({ status: "first_half", periodStartedAt: start }), 45, after(0))?.label).toBe("1'");
-    expect(clock(match({ status: "second_half", periodStartedAt: start }), 45, after(17))?.label).toBe("63'");
+    expect(clock(match({ status: "first_half", periodStartedAt: start }), after(0))?.label).toBe("1'");
+    expect(clock(match({ status: "second_half", periodStartedAt: start }), after(17))?.label).toBe("63'");
   });
   it("shows stoppage time, half-time and shorter halves", () => {
-    expect(clock(match({ status: "first_half", periodStartedAt: start }), 45, after(46))?.label).toBe("45+2'");
-    expect(clock(match({ status: "second_half", periodStartedAt: start }), 30, after(30))?.label).toBe("60+1'");
-    expect(clock(match({ status: "half_time" }), 45, after(50))?.label).toBe("HT");
-    expect(clock(match(), 45, after(50))).toBeNull();
+    expect(clock(match({ status: "first_half", periodStartedAt: start }), after(46))?.label).toBe("45+2'");
+    expect(clock(match({ status: "second_half", periodStartedAt: start, halfMinutes: 30 }), after(30))?.label).toBe("60+1'");
+    expect(clock(match({ status: "half_time" }), after(50))?.label).toBe("HT");
+    expect(clock(match(), after(50))).toBeNull();
+  });
+});
+
+describe("voided matches", () => {
+  it("don't count towards the table, scorers or winners, but stay in the history", () => {
+    const l = league([match({ status: "void" }), match({ id: "replay", replayOf: "m" })], [event("a"), event("b", "goal", "replay")]);
+    expect(standings(l.competitions[0], l)[0]).toMatchObject({ teamId: "b", played: 1, points: 3 });
+    expect(topScorers(l).map((s) => s.player.id)).toEqual(["b1"]);
+    expect(champion(l.competitions[0], l)).toBe("b");
+    expect(matchDays(l, "2027-01-02", "completed").flatMap(([, m]) => m)).toHaveLength(2);
+    expect(matchDays(l, "2027-01-02", "upcoming")).toEqual([]);
   });
 });
 
@@ -139,19 +152,41 @@ describe("days", () => {
   });
 });
 
-describe("pitch slots", () => {
-  const pitch = { opens: 7, closes: 19, price: 5000 };
-  const free = (day: string, taken: number[], matches: Match[], now = "2027-01-01T09:30:00Z") => slots(pitch, day, taken, league(matches, []), new Date(now)).filter((s) => s.state === "free").map((s) => s.hour);
-  it("drops hours that are booked, past, or needed for a match there", () => {
-    expect(free("2027-01-02", [], [])).toHaveLength(12);
-    expect(free("2027-01-02", [7, 8], [])[0]).toBe(9);
-    expect(slots(pitch, "2027-01-02", [7], league([], []), new Date("2027-01-01T09:30:00Z"))[0]).toEqual({ hour: 7, state: "booked" });
-    expect(free("2026-12-31", [], [])).toEqual([]);
-    // 9:30 UTC is 10:30 in Benin City.
-    expect(free("2027-01-01", [], [])[0]).toBe(11);
-    const at = (status: Match["status"]) => match({ kickoff: "2027-01-02T14:30:00Z", status });
-    expect(free("2027-01-02", [], [at("scheduled")])).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 18]);
-    expect(free("2027-01-02", [], [at("postponed")])).toHaveLength(12);
+describe("the one pitch", () => {
+  const hours = { opens: 7, closes: 19 };
+  const now = new Date("2027-01-01T09:30:00Z"); // 10:30 in Benin City
+  const cup = (kickoff: string, over: Partial<Match> = {}) => match({ kickoff, status: "scheduled", ...over });
+  const friendly = (kickoff: string, over: Partial<Match> = {}) => cup(kickoff, { competitionId: null, ...FRIENDLY, ...over });
+  const show = (day: string, matches: Match[]) => slots(hours, day, matches, now).filter((s) => s.state !== "free").map((s) => `${s.hour} ${s.state}`);
+
+  it("fits a friendly in one hour and gives a tournament match its full time", () => {
+    expect(pitchMinutes(FRIENDLY)).toBe(60);
+    expect(pitchMinutes(TOURNAMENT)).toBe(108);
+    expect(show("2027-01-02", [friendly("2027-01-02T09:00:00Z")])).toEqual(["10 booked"]);
+    expect(show("2027-01-02", [cup("2027-01-02T14:30:00Z")])).toEqual(["15 match", "16 match", "17 match"]);
+    expect(show("2027-01-02", [cup("2027-01-02T14:00:00Z", { halfMinutes: 25, breakMinutes: 7 })])).toEqual(["15 match"]);
+  });
+  it("frees the time of voided and postponed matches, and drops hours that have gone", () => {
+    expect(show("2027-01-02", [cup("2027-01-02T14:00:00Z", { status: "void" }), cup("2027-01-02T14:00:00Z", { status: "postponed" })])).toEqual([]);
+    expect(slots(hours, "2027-01-01", [], now)[0].hour).toBe(11);
+  });
+  it("spots a clash from either side, but lets matches run back to back", () => {
+    const m = [friendly("2027-01-02T15:00:00Z")];
+    const at = (t: string, minutes: number, except?: string) => clashWith(m, Date.parse(t), minutes, except, now.getTime())?.id;
+    expect(at("2027-01-02T14:00:00Z", 108)).toBe("m");
+    expect(at("2027-01-02T14:00:00Z", 60)).toBeUndefined();
+    expect(at("2027-01-02T16:00:00Z", 108)).toBeUndefined();
+    expect(at("2027-01-02T15:30:00Z", 60, "m")).toBeUndefined();
+  });
+  it("keeps the pitch for a live match that overruns", () => {
+    const late = [friendly("2027-01-01T08:00:00Z", { status: "second_half" })];
+    expect(clashWith(late, Date.parse("2027-01-01T09:15:00Z"), 60, undefined, now.getTime())).toBeDefined();
+  });
+  it("offers only times that are free, still to come and end before closing", () => {
+    const local = (iso: string) => dayKey(iso).slice(-2) + " " + new Date(Date.parse(iso) + 3_600_000).getUTCHours();
+    const times = freeTimes([cup("2027-01-01T14:00:00Z")], hours, TOURNAMENT, now, 2, undefined, now).map(local);
+    expect(times.slice(0, 5)).toEqual(["01 11", "01 12", "01 13", "01 17", "02 7"]);
+    expect(times.at(-1)).toBe("02 17");
   });
   it("accepts Nigerian phone numbers however they are typed", () => {
     expect(["0803 123 4567", "+234 803 123 4567", "2348031234567"].map(phoneNumber)).toEqual(Array(3).fill("08031234567"));
@@ -195,10 +230,10 @@ describe("sample season", () => {
     const pairs = s.matches.filter((m) => m.competitionId === "engineering-deans-cup-2026-27").map((m) => [m.homeTeamId, m.awayTeamId].sort().join());
     expect(new Set(pairs).size).toBe(28);
     const players = new Map(s.players.map((p) => [p.id, p.teamId]));
-    for (const e of s.events) expect(players.get(e.playerId!)).toBe(e.teamId);
+    for (const e of s.events.filter((x) => x.playerId)) expect(players.get(e.playerId!)).toBe(e.teamId);
   });
   it("only credits events to players who started, and has valid substitutions", () => {
-    for (const e of s.events) {
+    for (const e of s.events.filter((x) => x.playerId)) {
       const l = s.lineups.find((x) => x.matchId === e.matchId && x.teamId === e.teamId)!;
       expect(l.starters).toContain(e.playerId);
       const off = s.substitutions.find((x) => x.matchId === e.matchId && x.offId === e.playerId);
@@ -216,6 +251,13 @@ describe("sample season", () => {
     const ids = new Set(s.matches.filter((m) => m.competitionId === "sophomore-cup-2026-27").map((m) => m.id));
     const used = [...s.lineups.filter((l) => ids.has(l.matchId)).flatMap((l) => [...l.starters, ...l.bench]), ...s.events.filter((e) => ids.has(e.matchId)).map((e) => e.playerId)];
     expect(new Set(used.map((id) => level.get(id!)))).toEqual(new Set([200]));
+  });
+  it("never has two matches on the pitch at once", () => {
+    for (const hour of ["03", "09", "15", "22"]) {
+      const now = new Date(`2027-01-01T${hour}:30:00Z`);
+      const { matches } = sampleLeague(now);
+      for (const m of matches) expect(clashWith(matches, Date.parse(m.kickoff), pitchMinutes(m), m.id, now.getTime())?.id, `${m.id} at ${hour}`).toBeUndefined();
+    }
   });
   it("gives every player a distinct name", () => {
     expect(new Set(s.players.map((p) => p.name)).size).toBe(s.players.length);

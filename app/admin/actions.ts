@@ -2,12 +2,15 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff, signIn, signOut } from "@/lib/auth";
-import { confirmedHours, getPitch } from "@/lib/bookings";
+import { getPitch } from "@/lib/bookings";
 import { forgetLeague, queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
+import { isLive, titleOf } from "@/lib/football";
+import { formatDay, formatTime } from "@/lib/format";
 import { FORMATIONS, MIN_STARTERS, onPitch } from "@/lib/lineups";
-import { slots } from "@/lib/slots";
-import type { Status } from "@/lib/types";
+import { guest } from "@/lib/guests";
+import { clashWith, DEFAULT_HOURS, FRIENDLY, freeTimes, kickoffAt, pitchMinutes, type Hours, type Timing } from "@/lib/schedule";
+import type { League, Match, Status } from "@/lib/types";
 
 export type Result = { error?: string; done?: string } | null;
 
@@ -78,6 +81,37 @@ export async function logOut() {
   redirect("/admin/login");
 }
 
+const timing = (form: FormData): Timing => ({
+  halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45),
+  breakMinutes: whole(form, "breakMinutes", "Minutes for the break", 0, 30),
+});
+const when = (at: string | Date) => `${formatDay(new Date(at).toISOString())} at ${formatTime(new Date(at).toISOString())}`;
+
+type Tx = Parameters<Parameters<ReturnType<typeof getSql>["begin"]>[1]>[0];
+/** Runs anything that uses pitch time one at a time, on fresh data, so two people can't take the same hour. */
+async function withPitch<T>(run: (sql: Tx, now: { league: League; hours: Hours }) => Promise<T>) {
+  return getSql().begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(1)`;
+    return run(tx, { league: await queryLeague(tx), hours: (await getPitch(tx)) ?? DEFAULT_HOURS });
+  });
+}
+function refuseClash(league: League, hours: Hours, at: Date, length: Timing, exceptId?: string) {
+  const other = clashWith(league.matches, at.getTime(), pitchMinutes(length), exceptId);
+  if (!other) return;
+  const [free] = freeTimes(league.matches, hours, length, at, 30, exceptId);
+  throw new Invalid(`${titleOf(league, other)} has the pitch then, from ${when(other.kickoff)}.${free ? ` The next free time is ${when(free)}.` : ""}`);
+}
+/** The time asked for if the pitch is free, else the next one that is. */
+function settle(league: League, hours: Hours, match: Match, wanted: string) {
+  const at = new Date(wanted);
+  if (Number.isNaN(at.getTime())) throw new Invalid("Choose a new time.");
+  if (at > new Date() && !clashWith(league.matches, at.getTime(), pitchMinutes(match), match.id)) return at.toISOString();
+  const [free] = freeTimes(league.matches, hours, match, at, 30, match.id);
+  if (!free) throw new Invalid("The pitch has no free time in the next 30 days.");
+  return free;
+}
+const LATER = "later";
+
 const STEPS: Record<string, { from: Status; to: Status; starts?: boolean; done: string }> = {
   kick_off: { from: "scheduled", to: "first_half", starts: true, done: "First half started." },
   half_time: { from: "first_half", to: "half_time", done: "Half-time." },
@@ -87,21 +121,24 @@ const STEPS: Record<string, { from: Status; to: Status; starts?: boolean; done: 
   undo_half_time: { from: "half_time", to: "first_half", done: "First half resumed." },
   undo_second_half: { from: "second_half", to: "half_time", done: "Back to half-time." },
   undo_full_time: { from: "finished", to: "second_half", done: "Match reopened." },
-  postpone: { from: "scheduled", to: "postponed", done: "Match postponed." },
-  reinstate: { from: "postponed", to: "scheduled", done: "Match is back on." },
 };
 
 export async function moveMatch(_: Result, form: FormData) {
   return write(async () => {
     const step = STEPS[String(form.get("step"))];
     if (!step) throw new Invalid("Choose what happened.");
-    const sql = getSql();
-    // Matching on the old status makes a double tap, or two officials at once, harmless.
-    const rows = await sql`
-      update matches set status = ${step.to}, period_started_at = ${step.starts ? sql`now()` : sql`period_started_at`}
-        ${step.to === "finished" ? sql`` : sql`, home_pens = null, away_pens = null`}
-      where id = ${String(form.get("matchId"))} and status = ${step.from} returning id`;
-    if (!rows.length) throw new Invalid("The match has already moved on. Reload to see where it is.");
+    const matchId = String(form.get("matchId"));
+    await withPitch(async (sql, { league }) => {
+      const other = step.from === "scheduled" || step.from === "finished" ? league.matches.find((m) => isLive(m) && m.id !== matchId) : undefined;
+      if (other) throw new Invalid(`${titleOf(league, other)} is still on the pitch. End that match first.`);
+      // Matching on the old status makes a double tap, or two officials at once, harmless.
+      const rows = await sql`
+        update matches set status = ${step.to}, period_started_at = ${step.starts ? sql`now()` : sql`period_started_at`}
+          ${step.to === "half_time" && step.from === "first_half" ? sql`, break_started_at = now()` : sql``}
+          ${step.to === "finished" ? sql`` : sql`, home_pens = null, away_pens = null`}
+        where id = ${matchId} and status = ${step.from} returning id`;
+      if (!rows.length) throw new Invalid("The match has already moved on. Reload to see where it is.");
+    });
     return step.done;
   });
 }
@@ -114,7 +151,7 @@ export async function addEvent(_: Result, form: FormData) {
     const matchId = String(form.get("matchId"));
     const [match] = await sql`select home_team_id, away_team_id, status from matches where id = ${matchId}`;
     if (!match) throw new Invalid("That match no longer exists.");
-    if (match.status === "scheduled" || match.status === "postponed") throw new Invalid("Start the match before adding events.");
+    if (["scheduled", "postponed", "void"].includes(match.status)) throw new Invalid("Start the match before adding events.");
     let teamId = who.startsWith("team:") ? who.slice(5) : null;
     const playerId = teamId ? null : who;
     if (playerId) teamId = (await sql`select team_id from players where id = ${playerId}`)[0]?.teamId;
@@ -141,7 +178,16 @@ export async function savePenalties(_: Result, form: FormData) {
 }
 export async function saveMatchDetails(_: Result, form: FormData) {
   return write(async () => {
-    await getSql()`update matches set kickoff = ${kickoff(form)}, venue = ${text(form, "venue", "Venue")}, round = ${text(form, "round", "Round")} where id = ${String(form.get("matchId"))}`;
+    const matchId = String(form.get("matchId"));
+    const details = { venue: text(form, "venue", "Venue"), ...timing(form) };
+    await withPitch(async (sql, { league, hours }) => {
+      const match = league.matches.find((m) => m.id === matchId);
+      if (!match) throw new Invalid("That match no longer exists.");
+      // A match without a time yet gets one by rescheduling it, below.
+      const at = match.status === "postponed" ? new Date(match.kickoff) : kickoff(form);
+      if (match.status === "scheduled") refuseClash(league, hours, at, details, matchId);
+      await sql`update matches set ${sql({ ...details, kickoff: at, round: match.competitionId ? text(form, "round", "Round") : "" })} where id = ${matchId}`;
+    });
     return "Details saved.";
   });
 }
@@ -180,7 +226,7 @@ export async function addSubstitution(_: Result, form: FormData) {
     const minute = whole(form, "minute", "Minute", 1, 130);
     await getSql().begin(async (tx) => {
       const [match] = await tx`select status from matches where id = ${matchId} for update`;
-      if (!match || match.status === "scheduled" || match.status === "postponed") throw new Invalid("Start the match before making substitutions.");
+      if (!match || ["scheduled", "postponed", "void"].includes(match.status)) throw new Invalid("Start the match before making substitutions.");
       const league = await queryLeague(tx);
       const lineup = league.lineups.find((l) => l.matchId === matchId && l.teamId === teamId);
       if (!lineup) throw new Invalid("Set this team’s lineup first.");
@@ -217,13 +263,17 @@ export async function addFixture(_: Result, form: FormData) {
     if (fixture.homeTeamId === fixture.awayTeamId) throw new Invalid("Choose two different teams.");
     const entered = await sql`select team_id from competition_teams where competition_id = ${fixture.competitionId} and team_id in ${sql([fixture.homeTeamId, fixture.awayTeamId])}`;
     if (entered.length < 2) throw new Invalid("Both teams must be entered in that tournament. Add teams when you set up its session, under Tournaments.");
-    await sql`insert into matches ${sql(fixture)}`;
+    const [length] = await sql<Timing[]>`select half_minutes, break_minutes from competitions where id = ${fixture.competitionId}`;
+    await withPitch(async (tx, { league, hours }) => {
+      refuseClash(league, hours, fixture.kickoff, length);
+      await tx`insert into matches ${tx({ ...fixture, ...length })}`;
+    });
     return "Fixture added.";
   });
 }
 export async function removeFixture(_: Result, form: FormData) {
   return write(async () => {
-    const rows = await getSql()`delete from matches where id = ${String(form.get("id"))} and status in ('scheduled', 'postponed') returning id`;
+    const rows = await getSql()`delete from matches where id = ${String(form.get("id"))} and status in ('scheduled', 'postponed') and competition_id is not null returning id`;
     if (!rows.length) throw new Invalid("Only matches that haven’t started can be removed.");
     return "Fixture removed.";
   });
@@ -336,7 +386,7 @@ export async function addSession(_: Result, form: FormData) {
     if (teamIds.length < 2) throw new Invalid("Choose at least two teams.");
     if (facultyId && (await sql`select id from teams where faculty_id = ${facultyId} and id in ${sql(teamIds)}`).length !== teamIds.length) throw new Invalid("Every team must be a department of this faculty.");
     const id = slug(`${name} ${season}`);
-    const row = { id, tournamentId: tournament.id, facultyId, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), halfMinutes: whole(form, "halfMinutes", "Minutes per half", 5, 45) };
+    const row = { id, tournamentId: tournament.id, facultyId, name, season, format: oneOf(form, "format", "format", ["league", "knockout"]), ...timing(form) };
     await sql.begin(async (tx) => {
       await tx`insert into competitions ${tx(row)}`;
       await tx`insert into competition_teams ${tx(teamIds.map((teamId) => ({ competitionId: id, teamId })))}`;
@@ -374,23 +424,108 @@ export async function savePitch(_: Result, form: FormData) {
 }
 export async function answerBooking(_: Result, form: FormData) {
   return write(async () => {
-    const sql = getSql();
     const answer = oneOf(form, "answer", "answer", ["confirmed", "declined"]);
-    return sql.begin(async (tx) => {
-      const [booking] = await tx<{ id: string; day: string; hour: number; status: string }[]>`
-        select id, to_char(day, 'YYYY-MM-DD') as day, hour, status from bookings where id = ${String(form.get("id"))} for update`;
-      if (!booking || booking.status === "declined") throw new Invalid("That request was already answered.");
-      if (answer === "confirmed") {
-        // Locking the pitch makes two staff confirming at once take turns.
-        await tx`select 1 from pitch for update`;
-        const pitch = await getPitch(tx);
-        if (!pitch) throw new Invalid("Set the pitch’s hours and price first.");
-        const taken = await confirmedHours(booking.day, tx);
-        const slot = slots(pitch, booking.day, taken, await queryLeague(tx), new Date()).find((s) => s.hour === booking.hour);
-        if (slot?.state !== "free") throw new Invalid("That time is taken by a match or another booking, or has passed.");
+    return withPitch(async (tx, { league }) => {
+      const [booking] = await tx<{ id: string; day: string; hour: number; home: string; away: string; status: string; matchId: string | null }[]>`
+        select id, to_char(day, 'YYYY-MM-DD') as day, hour, home, away, status, match_id from bookings where id = ${String(form.get("id"))} for update`;
+      if (booking?.status === "confirmed" && answer === "declined") {
+        // The booking stays in the history; only the match that won't happen goes.
+        const gone = await tx`delete from matches where id = ${booking.matchId} and status in ('scheduled', 'postponed') returning home_team_id, away_team_id`;
+        if (!gone.length) throw new Invalid("That match has already started.");
+        await tx`delete from teams where guest and id in ${tx([gone[0].homeTeamId, gone[0].awayTeamId])}`;
+        await tx`update bookings set status = 'cancelled' where id = ${booking.id}`;
+        return "Cancelled. Let them know.";
       }
-      await tx`update bookings set status = ${answer} where id = ${booking.id}`;
-      return answer === "confirmed" ? "Confirmed. Let them know." : "Removed. Let them know.";
+      if (booking?.status !== "requested") throw new Invalid("That request was already answered.");
+      if (answer === "declined") {
+        await tx`update bookings set status = 'declined' where id = ${booking.id}`;
+        return "Declined. Let them know.";
+      }
+      const kickoff = new Date(kickoffAt(booking.day, booking.hour));
+      if (kickoff <= new Date()) throw new Invalid("That time has passed.");
+      const other = clashWith(league.matches, kickoff.getTime(), pitchMinutes(FRIENDLY));
+      if (other) throw new Invalid(`${titleOf(league, other)} has the pitch then. Decline this one and offer them another time.`);
+      const sides = (["home", "away"] as const).map((side) => guest(`guest-${booking.id}-${side}`, booking[side], side));
+      await tx`insert into teams ${tx(sides.map((t) => ({ ...t, guest: true })))}`;
+      const [match] = await tx`insert into matches ${tx({ round: "", homeTeamId: sides[0].id, awayTeamId: sides[1].id, kickoff, venue: "University pitch", ...FRIENDLY })} returning id`;
+      await tx`update bookings set status = 'confirmed', match_id = ${match.id} where id = ${booking.id}`;
+      return "Confirmed. Let them know.";
     });
+  });
+}
+
+/** Moves a match that hasn't started to another time, or takes it off until a time is chosen. */
+export async function postponeMatch(_: Result, form: FormData) {
+  return write(async () => {
+    const reason = optional(form, "reason", "Reason", 200);
+    const wanted = text(form, "when", "New time");
+    return withPitch(async (tx, { league, hours }) => {
+      const match = league.matches.find((m) => m.id === form.get("matchId"));
+      if (match?.status !== "scheduled" && match?.status !== "postponed") throw new Invalid("Only a match that hasn’t started can be postponed.");
+      const to = wanted === LATER ? null : settle(league, hours, match, wanted);
+      await reschedule(tx, match, to, reason);
+      return to ? `Moved to ${when(to)}. Let both teams know.` : "Postponed. Choose a new time when you’re ready.";
+    });
+  });
+}
+async function reschedule(tx: Tx, match: Match, to: string | null, reason: string) {
+  await tx`update matches set status = ${to ? "scheduled" : "postponed"}, kickoff = ${to ?? match.kickoff} where id = ${match.id}`;
+  await tx`insert into moves ${tx({ matchId: match.id, kind: "postponed", fromKickoff: match.kickoff, toKickoff: to, reason })}`;
+}
+
+export async function answerPostponement(_: Result, form: FormData) {
+  return write(async () => {
+    const answer = oneOf(form, "answer", "answer", ["approved", "declined"]);
+    return withPitch(async (tx, { league, hours }) => {
+      const [request] = await tx<{ id: string; matchId: string; preferred: Date }[]>`
+        update postponements set status = ${answer} where id = ${String(form.get("id"))} and status = 'requested' returning id, match_id, preferred`;
+      if (!request) throw new Invalid("That request was already answered.");
+      if (answer === "declined") return "Declined. Let them know.";
+      const match = league.matches.find((m) => m.id === request.matchId);
+      if (match?.status !== "scheduled" && match?.status !== "postponed") throw new Invalid("That match has already started.");
+      const to = settle(league, hours, match, request.preferred.toISOString());
+      await reschedule(tx, match, to, "");
+      return `Approved. Moved to ${when(to)}. Let both teams know.`;
+    });
+  });
+}
+
+/** Cancels a result. The match stays in the history and a replay takes its place. */
+export async function voidMatch(_: Result, form: FormData) {
+  return write(async () => {
+    const reason = text(form, "reason", "Reason", 200);
+    const wanted = text(form, "when", "New time");
+    return withPitch(async (tx, { league, hours }) => {
+      const match = league.matches.find((m) => m.id === form.get("matchId"));
+      if (!match || (!isLive(match) && match.status !== "finished")) throw new Invalid("Only a match that has started can be voided.");
+      const to = wanted === LATER ? null : settle(league, hours, match, wanted);
+      const { competitionId, round, homeTeamId, awayTeamId, venue, halfMinutes, breakMinutes } = match;
+      await tx`update matches set status = 'void' where id = ${match.id}`;
+      const replay = { competitionId, round, homeTeamId, awayTeamId, venue, halfMinutes, breakMinutes, replayOf: match.id, kickoff: to ?? match.kickoff, status: to ? "scheduled" : "postponed" };
+      const [{ id }] = await tx`insert into matches ${tx(replay)} returning id`;
+      await tx`update bookings set match_id = ${id} where match_id = ${match.id}`;
+      await tx`insert into moves ${tx({ matchId: match.id, kind: "voided", fromKickoff: match.kickoff, toKickoff: to, reason })}`;
+      return to ? `Voided. The replay is ${when(to)}. Let both teams know.` : "Voided. Choose a time for the replay when you’re ready.";
+    });
+  });
+}
+
+/** Changes how long a session's matches last, including those still to play. */
+export async function saveSessionTiming(_: Result, form: FormData) {
+  return write(async () => {
+    const id = String(form.get("id"));
+    const length = timing(form);
+    await withPitch(async (tx, { league }) => {
+      const matches = league.matches.map((m) => (m.competitionId === id && (m.status === "scheduled" || m.status === "postponed") ? { ...m, ...length } : m));
+      for (const m of matches) {
+        if (m.competitionId !== id || m.status !== "scheduled") continue;
+        const other = clashWith(matches, Date.parse(m.kickoff), pitchMinutes(m), m.id);
+        if (other) throw new Invalid(`At that length, ${titleOf(league, m)} on ${when(m.kickoff)} would run into ${titleOf(league, other)}. Move one of them first.`);
+      }
+      const rows = await tx`update competitions set ${tx(length)} where id = ${id} returning id`;
+      if (!rows.length) throw new Invalid("That session no longer exists.");
+      await tx`update matches set ${tx(length)} where competition_id = ${id} and status in ('scheduled', 'postponed')`;
+    });
+    return "Saved for every match still to play.";
   });
 }

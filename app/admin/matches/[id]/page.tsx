@@ -2,45 +2,58 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { TimingFields } from "@/components/timing-fields";
 import { LiveRefresh } from "@/components/live-refresh";
-import { competitionOf, eventText, nameOf, Scoreboard, teamOf } from "@/components/match";
+import { eventText, nameOf, Scoreboard, teamOf } from "@/components/match";
+import { Moves } from "@/components/moves";
 import { requireStaff } from "@/lib/auth";
+import { TimeOptions } from "@/components/time-options";
+import { getPitch } from "@/lib/bookings";
 import { getLeague } from "@/lib/data";
+import { dayKey } from "@/lib/days";
 import { clock, isLive, score } from "@/lib/football";
 import { toLocalInput } from "@/lib/format";
 import { onPitch } from "@/lib/lineups";
-import { addEvent, addSubstitution, moveMatch, removeEvent, removeSubstitution, saveMatchDetails, savePenalties } from "../../actions";
+import { DEFAULT_HOURS, freeTimes } from "@/lib/schedule";
+import { addEvent, addSubstitution, moveMatch, postponeMatch, removeEvent, removeSubstitution, saveMatchDetails, savePenalties, voidMatch } from "../../actions";
 
 export const metadata: Metadata = { title: "Score match" };
 
 const NEXT = {
-  scheduled: [["kick_off", "Start first half"], ["postpone", "Postpone"]],
+  scheduled: [["kick_off", "Start first half"]],
   first_half: [["half_time", "Half-time"], ["undo_kick_off", "Undo kick-off"]],
   half_time: [["second_half", "Start second half"], ["undo_half_time", "Undo half-time"]],
   second_half: [["full_time", "Full time"], ["undo_second_half", "Undo second half"]],
   finished: [["undo_full_time", "Reopen match"]],
-  postponed: [["reinstate", "Put back on"]],
+  postponed: [],
+  void: [],
 } as const;
 const KINDS = { goal: "Goal", penalty: "Penalty scored", own_goal: "Own goal", yellow: "Yellow card", red: "Red card" };
 
 export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[id]">) {
   await requireStaff();
-  const [league, { id }] = await Promise.all([getLeague(), params]);
+  const [league, { id }, pitch] = await Promise.all([getLeague(), params, getPitch()]);
   const match = league.matches.find((m) => m.id === id);
   if (!match) notFound();
-  const competition = competitionOf(league, match);
+  const competition = league.competitions.find((c) => c.id === match.competitionId);
   const events = league.events.filter((e) => e.matchId === id).sort((a, b) => b.minute - a.minute);
   const subs = league.substitutions.filter((x) => x.matchId === id);
   const sides = [match.homeTeamId, match.awayTeamId].map((teamId) => ({ team: teamOf(league, teamId), lineup: league.lineups.find((l) => l.matchId === id && l.teamId === teamId) }));
   const label = (playerId: string) => `${league.players.find((p) => p.id === playerId)?.shirtNumber ?? ""} ${nameOf(playerId, league)}`;
   const s = score(match, events);
   const started = isLive(match) || match.status === "finished";
-  const minute = clock(match, competition.halfMinutes, new Date())?.minute;
+  const minute = clock(match, new Date())?.minute;
   const matchId = <input type="hidden" name="matchId" value={id} />;
+  const now = new Date();
+  // Postponing offers later times than the one it has; a replay can be as soon as today.
+  const after = match.status === "scheduled" ? new Date(Date.parse(match.kickoff) + 1) : now;
+  const times = freeTimes(league.matches, pitch ?? DEFAULT_HOURS, match, after, 14, id, now);
+  const newTime = <label>New time<select name="when" required><TimeOptions times={times} today={dayKey(now)} /><option value="later">Decide later</option></select></label>;
   return (
     <>
       {isLive(match) && <LiveRefresh />}
       <Scoreboard match={match} league={league} />
+      <Moves match={match} league={league} />
       <div className="steps">
         {NEXT[match.status].map(([step, label], i) => (
           <ActionForm key={step} action={moveMatch} submit={label} quiet={step.startsWith("undo") || i > 0} confirm={step.startsWith("undo") || step === "full_time" ? `${label}?` : undefined}>
@@ -48,12 +61,12 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
           </ActionForm>
         ))}
       </div>
-      <section>
+      {competition && <section>
         <h2>Lineups</h2>
         <ul className="list more">
           {sides.map(({ team, lineup }) => <li key={team.id}><Link href={`/admin/matches/${id}/lineup/${team.id}`}><b>{team.name}</b><small>{lineup ? `${lineup.formation}, published` : "Not set. Choose the formation and players"}</small></Link></li>)}
         </ul>
-      </section>
+      </section>}
       {started && (
         <div className="split even">
           <section>
@@ -118,7 +131,7 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
           </div>
         </section>
       )}
-      {competition.format === "knockout" && match.status === "finished" && s.home === s.away && (
+      {competition?.format === "knockout" && match.status === "finished" && s.home === s.away && (
         <section>
           <h2>Penalty shoot-out</h2>
           <ActionForm action={savePenalties} submit="Save shoot-out" className="stack">
@@ -128,15 +141,27 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
           </ActionForm>
         </section>
       )}
-      <section>
+      {match.status !== "void" && (
+        <section>
+          <h2>{started ? "Void this match" : match.status === "postponed" ? "Set a new time" : "Postpone"}</h2>
+          <ActionForm action={started ? voidMatch : postponeMatch} submit={started ? "Void and replay" : match.status === "postponed" ? "Set new time" : "Postpone"} confirm={started ? "Void this match? Its result stops counting and this can’t be undone." : undefined} className="stack">
+            {matchId}
+            {newTime}
+            <label>Reason{!started && ", if you want it shown"}<input name="reason" maxLength={200} required={started} /></label>
+          </ActionForm>
+          <p className="muted">Only times when the pitch is free are listed. {started ? "The voided match stays in the match history with its goals and cards." : "The reason shows on the match page."}</p>
+        </section>
+      )}
+      {match.status !== "void" && <section>
         <h2>Match details</h2>
-        <ActionForm action={saveMatchDetails} submit="Save details" className="stack" key={match.kickoff + match.venue + match.round}>
+        <ActionForm action={saveMatchDetails} submit="Save details" className="stack" key={`${match.kickoff} ${match.venue} ${match.round} ${match.halfMinutes} ${match.breakMinutes}`}>
           {matchId}
-          <label>Kick-off<input type="datetime-local" name="kickoff" required defaultValue={toLocalInput(match.kickoff)} /></label>
+          {match.status !== "postponed" && <label>Kick-off<input type="datetime-local" name="kickoff" required defaultValue={toLocalInput(match.kickoff)} /></label>}
+          <TimingFields timing={match} />
           <label>Venue<input name="venue" required defaultValue={match.venue} /></label>
-          <label>Round<input name="round" required defaultValue={match.round} /></label>
+          {competition && <label>Round<input name="round" required defaultValue={match.round} /></label>}
         </ActionForm>
-      </section>
+      </section>}
       <p className="back"><Link href="/admin">Staff area</Link></p>
     </>
   );

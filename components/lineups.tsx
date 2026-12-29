@@ -39,6 +39,7 @@ export function Lineups({ match, league }: { match: Match; league: League }) {
   }));
   const player = (id: string) => league.players.find((p) => p.id === id);
 
+  if (!match.competitionId) return <p className="empty">Friendlies don’t have lineups.</p>;
   if (!sides.some((s) => s.lineup)) {
     return (
       <>

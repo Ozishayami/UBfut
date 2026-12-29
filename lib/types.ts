@@ -1,4 +1,4 @@
-export type Status = "scheduled" | "first_half" | "half_time" | "second_half" | "finished" | "postponed";
+export type Status = "scheduled" | "first_half" | "half_time" | "second_half" | "finished" | "postponed" | "void";
 export type EventKind = "goal" | "penalty" | "own_goal" | "yellow" | "red";
 export type Position = "GK" | "DF" | "MF" | "FW";
 
@@ -24,8 +24,9 @@ export type Competition = {
   name: string;
   format: "league" | "knockout";
   season: string;
-  /** Length of one half in minutes; campus matches are sometimes shorter than 45. */
+  /** What its new matches start with; each match keeps its own. */
   halfMinutes: number;
+  breakMinutes: number;
   teamIds: string[];
 };
 /** A faculty side, or a department side when it belongs to a faculty. */
@@ -40,7 +41,8 @@ export type Player = {
 };
 export type Match = {
   id: string;
-  competitionId: string;
+  /** Null for a friendly. */
+  competitionId: string | null;
   round: string;
   homeTeamId: string;
   awayTeamId: string;
@@ -52,7 +54,15 @@ export type Match = {
   periodStartedAt: string | null;
   homePens: number | null;
   awayPens: number | null;
+  halfMinutes: number;
+  breakMinutes: number;
+  /** ISO timestamp of when the break started. */
+  breakStartedAt: string | null;
+  /** The voided match this one replaces. */
+  replayOf: string | null;
 };
+/** A change to when a match is played. Kept for good, and shown publicly. */
+export type Move = { id: string; matchId: string; kind: "postponed" | "voided"; from: string; /** Null when the new time wasn't settled yet. */ to: string | null; reason: string };
 export type MatchEvent = {
   id: string;
   matchId: string;
@@ -85,11 +95,15 @@ export type League = {
   tournaments: Tournament[];
   competitions: Competition[];
   teams: Team[];
+  /** The two sides of each friendly. They have no players or pages. */
+  guests: Team[];
   players: Player[];
   matches: Match[];
   events: MatchEvent[];
   lineups: Lineup[];
   substitutions: Substitution[];
+  /** Oldest first. */
+  moves: Move[];
   /** Newest first. */
   news: NewsItem[];
 };

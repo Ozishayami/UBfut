@@ -16,7 +16,8 @@ export default async function PlayerPage({ params }: PageProps<"/players/[id]">)
   const player = league.players.find((p) => p.id === id);
   if (!player) notFound();
   const team = teamOf(league, player.teamId);
-  const events = league.events.filter((e) => e.playerId === id);
+  const voided = new Set(league.matches.filter((m) => m.status === "void").map((m) => m.id));
+  const events = league.events.filter((e) => e.playerId === id && !voided.has(e.matchId));
   const count = (...kinds: string[]) => events.filter((e) => kinds.includes(e.kind)).length;
   const scoredIn = league.matches.filter((m) => events.some((e) => e.matchId === m.id && (e.kind === "goal" || e.kind === "penalty"))).sort(byKickoff).reverse();
   return (

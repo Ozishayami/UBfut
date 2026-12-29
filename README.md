@@ -34,7 +34,9 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 - `lib/data.ts`: loads the season from Postgres or the sample.
 - `app/route.ts`: opens the site on Matches when there is one live or to play, otherwise on News.
 - `lib/days.ts`: what each Matches tab lists, day by day.
-- `lib/slots.ts`, `lib/bookings.ts`: which hours of the pitch are free, and booking requests. Anyone can ask; staff confirm.
+- `lib/schedule.ts`: how long matches last and who has the pitch when. There is one pitch, so friendlies and tournament matches share one calendar and can't overlap.
+- `lib/bookings.ts`, `app/actions.ts`: booking and postponement requests. Anyone can ask; staff decide. A confirmed booking becomes a friendly in `matches`.
+- `lib/device.ts`: people have no accounts, so their history follows the phone they used.
 - `lib/faculties.ts`: the faculties and departments a new database starts with.
 - `lib/tournaments.ts`: the cups that are always listed. Each session of a cup is a row in `competitions`.
 - `lib/lineups.ts`: formations, pitch positions, who is on the pitch.
@@ -47,7 +49,9 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 `/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
 
 - `lib/auth.ts`: sign-in and sessions. Every admin page and action calls `requireStaff()`.
-- `app/admin/actions.ts`: every write.
+- `app/admin/actions.ts`: every staff write. Anything that takes pitch time goes through `withPitch()`, one at a time.
+
+Nothing is deleted when plans change: voided matches keep their goals and cards and get a replay, moves are listed in `moves`, and bookings stay as history. `bookings` and `postponements` hold names and phone numbers, so only staff pages may read them.
 
 ## Checks
 

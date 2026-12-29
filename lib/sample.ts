@@ -1,7 +1,9 @@
 import { defaultTeams } from "./faculties.ts";
 import { score } from "./football.ts";
+import { guest } from "./guests.ts";
+import { FRIENDLY, TOURNAMENT } from "./schedule.ts";
 import { PERMANENT } from "./tournaments.ts";
-import type { EventKind, League, Match, MatchEvent, Player, Position } from "./types";
+import type { EventKind, League, Match, MatchEvent, Move, Player, Position, Team } from "./types";
 
 // Invented season used until DATABASE_URL is set, and by `npm run db:seed`.
 // Faculties are real; every player, fixture and result here is made up.
@@ -63,6 +65,9 @@ export function sampleLeague(now = new Date()): League {
       periodStartedAt: null,
       homePens: null,
       awayPens: null,
+      ...TOURNAMENT,
+      breakStartedAt: null,
+      replayOf: null,
       ...m,
     };
     matches.push(match);
@@ -161,14 +166,35 @@ export function sampleLeague(now = new Date()): League {
     { teamId: live.homeTeamId, off: 5, on: 14, minute: 59 },
   ].map(({ teamId, off, on, minute }, i) => ({ id: `${live.id}-sub-${i}`, matchId: live.id, teamId, offId: `${teamId}-${off}`, onId: `${teamId}-${on}`, minute }));
 
+  // Friendlies people booked the pitch for: one or two a day, clear of the tournaments.
+  const guests: Team[] = [];
+  const names = ["Hall 3 Lions", "Ekosodin FC", "Law 200 Level", "BDPA United", "Physics Finalists", "Hall 1 Rangers", "Osasogie Stars"];
+  const addFriendly = (n: number, days: number, hourUtc: number, status: Match["status"] = "scheduled") => {
+    const id = `friendly-${n + 1}`;
+    const home = guest(`${id}-home`, names[n % names.length], "home");
+    const away = guest(`${id}-away`, names[(n + 3) % names.length], "away");
+    guests.push(home, away);
+    return addMatch({ id, competitionId: null, round: "", homeTeamId: home.id, awayTeamId: away.id, kickoff: at(days, hourUtc), status, ...FRIENDLY });
+  };
+  const played = addFriendly(0, -2, 15, "finished");
+  for (const [i, teamId] of [played.homeTeamId, played.homeTeamId, played.awayTeamId].entries()) events.push({ id: `${played.id}-${i}`, matchId: played.id, teamId, playerId: null, minute: 9 + i * 15, kind: "goal" });
+  for (let day = 1; day < 14; day++) {
+    addFriendly(day * 2, day, 7 + (day % 4));
+    if (day % 2) addFriendly(day * 2 + 1, day, 17);
+  }
+  const moved = matches.find((m) => m.id === "friendly-4")!;
+  const moves: Move[] = [{ id: "move-1", matchId: moved.id, kind: "postponed", from: at(0, 17), to: moved.kickoff, reason: "The pitch was waterlogged." }];
+
   return {
     tournaments: PERMANENT,
     competitions: [
-      { id: "vc-cup-2025-26", tournamentId: "vc-cup", facultyId: null, name: "VC Cup", format: "knockout", season: "2025/26", halfMinutes: 45, teamIds },
-      { id: "engineering-deans-cup-2026-27", tournamentId: "deans-cup", facultyId: "engineering", name: "Engineering Dean’s Cup", format: "league", season: "2026/27", halfMinutes: 45, teamIds: departmentIds },
-      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", facultyId: null, name: "Sophomore Cup", format: "knockout", season: "2026/27", halfMinutes: 45, teamIds },
+      { id: "vc-cup-2025-26", tournamentId: "vc-cup", facultyId: null, name: "VC Cup", format: "knockout", season: "2025/26", ...TOURNAMENT, teamIds },
+      { id: "engineering-deans-cup-2026-27", tournamentId: "deans-cup", facultyId: "engineering", name: "Engineering Dean’s Cup", format: "league", season: "2026/27", ...TOURNAMENT, teamIds: departmentIds },
+      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", facultyId: null, name: "Sophomore Cup", format: "knockout", season: "2026/27", ...TOURNAMENT, teamIds },
     ],
     teams,
+    guests,
+    moves,
     players,
     matches,
     events,

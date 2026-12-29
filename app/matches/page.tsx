@@ -4,7 +4,7 @@ import { DayPicker } from "@/components/day-bar";
 import { LiveRefresh } from "@/components/live-refresh";
 import { MatchCard } from "@/components/match";
 import { getLeague } from "@/lib/data";
-import { dayKey, dayLabel, isDay, matchDays, type Show } from "@/lib/days";
+import { dayKey, dayLabel, FRIENDLIES, isDay, matchDays, type Show } from "@/lib/days";
 import { isLive } from "@/lib/football";
 
 export const metadata: Metadata = { title: "Matches" };
@@ -17,7 +17,7 @@ export default async function Matches({ searchParams }: PageProps<"/matches">) {
   const today = dayKey(new Date());
   const show = TABS.find(([id]) => id === query.show)?.[0] ?? "upcoming";
   const day = isDay(query.day) ? query.day : undefined;
-  const tournament = league.tournaments.find((t) => t.id === query.tournament);
+  const tournament = [...league.tournaments, { id: FRIENDLIES, name: "Friendlies" }].find((t) => t.id === query.tournament);
   const days = matchDays(league, today, show, { day, tournamentId: tournament?.id });
   const live = league.matches.filter(isLive).length;
 
@@ -48,6 +48,7 @@ export default async function Matches({ searchParams }: PageProps<"/matches">) {
           <nav aria-label="Tournament">
             <Link href={href({ tournament: undefined })} scroll={false} aria-current={!tournament ? "true" : undefined}>All tournaments</Link>
             {league.tournaments.map((t) => <Link key={t.id} href={href({ tournament: t.id })} scroll={false} aria-current={t === tournament ? "true" : undefined}>{t.name}</Link>)}
+            <Link href={href({ tournament: FRIENDLIES })} scroll={false} aria-current={tournament?.id === FRIENDLIES ? "true" : undefined}>Friendlies</Link>
           </nav>
         </details>
       </div>
@@ -61,7 +62,7 @@ export default async function Matches({ searchParams }: PageProps<"/matches">) {
           <ul>{list.map((m) => <MatchCard key={m.id} match={m} league={league} />)}</ul>
         </details>
       ))}
-      {!days.length && <p className="empty">{NONE[show]}{tournament && ` in the ${tournament.name}`}{day ? (day === today ? " today" : " on this day") : " right now"}.</p>}
+      {!days.length && <p className="empty">{NONE[show]}{tournament && (tournament.id === FRIENDLIES ? " in friendlies" : ` in the ${tournament.name}`)}{day ? (day === today ? " today" : " on this day") : " right now"}.</p>}
     </div>
   );
 }

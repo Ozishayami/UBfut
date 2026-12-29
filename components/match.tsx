@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { clock, creditedTeam, isGoal, isLive, score, type Outcome } from "@/lib/football";
+import { clock, contextOf, creditedTeam, isGoal, isLive, score, teamOf, type Outcome } from "@/lib/football";
 import { formatDay, formatTime, wrappable } from "@/lib/format";
 import type { League, Match, MatchEvent, Team } from "@/lib/types";
+import { Timer } from "./timer";
 
-export const teamOf = (league: League, id: string) => league.teams.find((t) => t.id === id)!;
+export { teamOf };
 /** Names a department's faculty too, for places where the team stands alone. */
 export const fullName = (team: Team, league: League) => (team.facultyId ? `${team.name}, ${teamOf(league, team.facultyId).name}` : team.name);
-export const competitionOf = (league: League, m: Match) => league.competitions.find((c) => c.id === m.competitionId)!;
 
 export function Badge({ team, large }: { team: Team; large?: boolean }) {
   return <span className={large ? "badge badge-l" : "badge"} style={{ background: team.color }} aria-hidden="true">{team.code}</span>;
@@ -23,15 +23,19 @@ export function Form({ results }: { results: Outcome[] }) {
   );
 }
 
-export function MatchState({ match, league }: { match: Match; league: League }) {
+export function MatchState({ match }: { match: Match }) {
   if (isLive(match)) {
-    const c = clock(match, competitionOf(league, match).halfMinutes, new Date());
+    const c = clock(match, new Date());
     return <span className="live">{c?.label === "HT" ? "Half-time" : c?.label}</span>;
   }
   if (match.status === "finished") return <>Full time</>;
   if (match.status === "postponed") return <>Postponed</>;
+  if (match.status === "void") return <>Void</>;
   return <>{formatTime(match.kickoff)}</>;
 }
+
+/** Whether there is a score to show; a voided match keeps the one it had. */
+const hasScore = (match: Match) => isLive(match) || match.status === "finished" || match.status === "void";
 
 export function pensText(match: Match, league: League) {
   if (match.homePens === null || match.awayPens === null) return null;
@@ -62,13 +66,13 @@ function LiveStats({ match, league, teamId }: { match: Match; league: League; te
 
 export function MatchRow({ match, league, showDay }: { match: Match; league: League; showDay?: boolean }) {
   const s = score(match, league.events);
-  const played = match.status === "finished" || isLive(match);
+  const played = hasScore(match);
   const pens = pensText(match, league);
   return (
     <li>
       <Link href={`/matches/${match.id}`} className="match">
         <span className="match-when">
-          <MatchState match={match} league={league} />
+          <MatchState match={match} />
           {showDay && <small>{formatDay(match.kickoff)}</small>}
         </span>
         <span className="match-sides">
@@ -82,7 +86,7 @@ export function MatchRow({ match, league, showDay }: { match: Match; league: Lea
             );
           })}
         </span>
-        <span className="match-meta">{competitionOf(league, match).name}, {match.round}<br />{pens ?? match.venue}</span>
+        <span className="match-meta">{contextOf(league, match)}<br />{pens ?? match.venue}</span>
       </Link>
     </li>
   );
@@ -92,7 +96,7 @@ export function MatchRow({ match, league, showDay }: { match: Match; league: Lea
 export function MatchCard({ match, league }: { match: Match; league: League }) {
   const s = score(match, league.events);
   const live = isLive(match);
-  const played = match.status === "finished" || live;
+  const played = hasScore(match);
   const home = teamOf(league, match.homeTeamId);
   const away = teamOf(league, match.awayTeamId);
   const pens = pensText(match, league);
@@ -108,12 +112,12 @@ export function MatchCard({ match, league }: { match: Match; league: League }) {
       <Link href={`/matches/${match.id}`} className="match-card">
         <span className="card-when">
           <b>{formatTime(match.kickoff)}</b>
-          <span className="pill" data-live={live ? "" : undefined}>{match.status === "scheduled" ? "Upcoming" : <MatchState match={match} league={league} />}</span>
+          <span className="pill" data-live={live ? "" : undefined}>{match.status === "scheduled" ? "Upcoming" : <MatchState match={match} />}</span>
         </span>
         {side(home)}
         <span className="card-mid">{played ? <b>{s.home}<span className="sr"> to </span><i aria-hidden="true">–</i>{s.away}</b> : "vs"}</span>
         {side(away)}
-        <small className="card-meta">{competitionOf(league, match).name}, {match.round}{pens && `. ${pens}`}</small>
+        <small className="card-meta">{contextOf(league, match)}{pens && `. ${pens}`}</small>
       </Link>
     </li>
   );
@@ -121,8 +125,8 @@ export function MatchCard({ match, league }: { match: Match; league: League }) {
 
 /** The match as a strand of beads: home events above the string, away below. */
 export function Strand({ match, league }: { match: Match; league: League }) {
-  const half = competitionOf(league, match).halfMinutes;
-  const minute = match.status === "finished" ? half * 2 : (clock(match, half, new Date())?.minute ?? 0);
+  const half = match.halfMinutes;
+  const minute = !isLive(match) ? half * 2 : (clock(match, new Date())?.minute ?? 0);
   const pct = (m: number) => `${Math.min(100, (m / (half * 2)) * 100)}%`;
   return (
     <div className="strand" aria-hidden="true">
@@ -153,7 +157,7 @@ export function Scoreboard({ match, league }: { match: Match; league: League }) 
   const home = teamOf(league, match.homeTeamId);
   const away = teamOf(league, match.awayTeamId);
   const s = score(match, league.events);
-  const played = match.status === "finished" || isLive(match);
+  const played = hasScore(match);
   const pens = pensText(match, league);
   const goals = (side: Team) => league.events
     .filter((e) => e.matchId === match.id && isGoal(e) && creditedTeam(match, e) === side.id)
@@ -163,9 +167,10 @@ export function Scoreboard({ match, league }: { match: Match; league: League }) 
     <section className="board">
       <h1 className="sr">{heading}</h1>
       <p className="board-top">
-        <span>{competitionOf(league, match).name}, {match.round}</span>
-        <span className="board-state">{match.status === "scheduled" ? "Kick-off " : ""}<MatchState match={match} league={league} /></span>
+        <span>{contextOf(league, match)}</span>
+        <span className="board-state">{match.status === "scheduled" ? "Kick-off " : ""}<MatchState match={match} /></span>
       </p>
+      {isLive(match) && <Timer match={match} now={new Date().getTime()} />}
       <div className="board-main" aria-hidden="true">
         <span className="board-team"><Badge team={home} large />{home.name}</span>
         <span className="board-score">{played ? <>{s.home}<i />{s.away}</> : <small>v</small>}</span>
@@ -183,7 +188,7 @@ export function Scoreboard({ match, league }: { match: Match; league: League }) 
         </div>
       )}
       <p className="board-foot">
-        <span>{formatDay(match.kickoff)}, {match.venue}</span>
+        <span>{match.status === "postponed" ? "New time to come" : formatDay(match.kickoff)}, {match.venue}</span>
       </p>
     </section>
   );

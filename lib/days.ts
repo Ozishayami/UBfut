@@ -25,13 +25,16 @@ export function dayLabel(day: string, today: string) {
 /** A live match counts as today's even when it was down for another day. */
 const dayOf = (m: Match, today: string) => (isLive(m) ? today : dayKey(m.kickoff));
 
+/** Stands in for a tournament when only friendlies are wanted. */
+export const FRIENDLIES = "friendlies";
 export type Show = "upcoming" | "live" | "completed";
 /** The Matches screen: days in reading order, each with its matches. Upcoming includes what is live. */
 export function matchDays(league: League, today: string, show: Show, only: { day?: string; tournamentId?: string } = {}): [day: string, matches: Match[]][] {
+  const friendlies = only.tournamentId === FRIENDLIES;
   const sessions = new Set(league.competitions.filter((c) => !only.tournamentId || c.tournamentId === only.tournamentId).map((c) => c.id));
   const matches = league.matches
-    .filter((m) => (show === "live" ? isLive(m) : (m.status === "finished") === (show === "completed")))
-    .filter((m) => sessions.has(m.competitionId) && (!only.day || dayOf(m, today) === only.day))
+    .filter((m) => (show === "live" ? isLive(m) : (m.status === "finished" || m.status === "void") === (show === "completed")))
+    .filter((m) => (m.competitionId ? sessions.has(m.competitionId) : friendlies || !only.tournamentId) && (!only.day || dayOf(m, today) === only.day))
     .sort(byKickoff);
   const days = [...Map.groupBy(matches, (m) => dayOf(m, today))].sort(([a], [b]) => a.localeCompare(b));
   if (show === "completed") return days.reverse();

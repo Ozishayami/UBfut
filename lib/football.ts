@@ -1,5 +1,13 @@
 import type { Competition, League, Match, MatchEvent } from "./types";
 
+export const teamOf = (league: League, id: string) => (league.teams.find((t) => t.id === id) ?? league.guests.find((t) => t.id === id))!;
+/** What a match belongs to: "VC Cup, Final", or "Friendly". */
+export function contextOf(league: League, m: Match) {
+  const competition = league.competitions.find((c) => c.id === m.competitionId);
+  return competition ? `${competition.name}, ${m.round}` : "Friendly";
+}
+export const titleOf = (league: League, m: Match) => `${teamOf(league, m.homeTeamId).name} v ${teamOf(league, m.awayTeamId).name}`;
+
 export const isLive = (m: Match) => m.status === "first_half" || m.status === "half_time" || m.status === "second_half";
 export const isGoal = (e: MatchEvent) => e.kind === "goal" || e.kind === "penalty" || e.kind === "own_goal";
 
@@ -22,7 +30,8 @@ export function score(m: Match, events: MatchEvent[]) {
 }
 
 /** Elapsed match minute, capped at the end of the current half. */
-export function clock(m: Match, halfMinutes: number, now: Date): { minute: number; label: string } | null {
+export function clock(m: Match, now: Date): { minute: number; label: string } | null {
+  const { halfMinutes } = m;
   if (m.status === "half_time") return { minute: halfMinutes, label: "HT" };
   if ((m.status !== "first_half" && m.status !== "second_half") || !m.periodStartedAt) return null;
   const start = m.status === "first_half" ? 0 : halfMinutes;
@@ -61,7 +70,7 @@ export function standings(competition: Competition, league: League): Row[] {
 
 /** The winning team once every match is finished, or null while it is undecided. */
 export function champion(competition: Competition, league: League): string | null {
-  const matches = league.matches.filter((m) => m.competitionId === competition.id).sort(byKickoff);
+  const matches = league.matches.filter((m) => m.competitionId === competition.id && m.status !== "void").sort(byKickoff);
   if (!matches.length || matches.some((m) => m.status !== "finished")) return null;
   if (competition.format === "league") return standings(competition, league)[0]?.teamId ?? null;
   // A cup is only won in a match called the final; earlier rounds may still be waiting for a draw.
@@ -97,7 +106,7 @@ export const runOf = (teamId: string, competitionId: string, league: League) =>
   league.matches.filter((m) => m.competitionId === competitionId && m.status === "finished" && (m.homeTeamId === teamId || m.awayTeamId === teamId)).sort(byKickoff);
 
 /** Whether any tournament has a match under way or still to play. */
-export const hasMatches = (league: League) => league.matches.some((m) => isLive(m) || m.status === "scheduled");
+export const hasMatches = (league: League) => league.matches.some((m) => m.competitionId && (isLive(m) || m.status === "scheduled"));
 
 export type Outcome = "W" | "D" | "L";
 
@@ -115,7 +124,7 @@ export function form(teamId: string, league: League, competitionId?: string): Ou
 }
 
 export function topScorers(league: League, competitionId?: string) {
-  const inScope = new Set(league.matches.filter((m) => !competitionId || m.competitionId === competitionId).map((m) => m.id));
+  const inScope = new Set(league.matches.filter((m) => m.status !== "void" && (!competitionId || m.competitionId === competitionId)).map((m) => m.id));
   const goals = new Map<string, number>();
   for (const e of league.events) {
     if ((e.kind === "goal" || e.kind === "penalty") && e.playerId && inScope.has(e.matchId)) goals.set(e.playerId, (goals.get(e.playerId) ?? 0) + 1);

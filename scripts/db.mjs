@@ -48,10 +48,12 @@ try {
     const s = sampleLeague();
     await sql.begin(async (tx) => {
       await tx`insert into teams ${tx(byFaculty(s.teams))} on conflict do nothing`;
-      await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "facultyId", "name", "format", "season", "halfMinutes")}`;
+      await tx`insert into teams ${tx(s.guests.map((t) => ({ ...t, guest: true })))}`;
+      await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "facultyId", "name", "format", "season", "halfMinutes", "breakMinutes")}`;
       await tx`insert into competition_teams ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId }))))}`;
       await tx`insert into players ${tx(s.players)}`;
       await tx`insert into matches ${tx(s.matches)}`;
+      await tx`insert into moves ${tx(s.moves.map(({ from, to, ...m }) => ({ ...m, fromKickoff: from, toKickoff: to })))}`;
       await tx`insert into match_events ${tx(s.events)}`;
       await tx`insert into lineups ${tx(s.lineups, "matchId", "teamId", "formation")}`;
       const named = s.lineups.flatMap(({ matchId, teamId, starters, bench }) => [

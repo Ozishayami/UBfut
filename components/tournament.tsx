@@ -12,7 +12,7 @@ import { LeagueTable } from "./table";
 export function CupStatus({ tournament, league, facultyId, fallback }: { tournament: Tournament; league: League; facultyId?: string; fallback: string }) {
   const sessions = sessionsOf(tournament.id, league, facultyId);
   const ids = new Set(sessions.map((c) => c.id));
-  const matches = league.matches.filter((m) => ids.has(m.competitionId)).sort(byKickoff);
+  const matches = league.matches.filter((m) => m.competitionId && ids.has(m.competitionId)).sort(byKickoff);
   const live = matches.filter(isLive).length;
   if (live) return <span className="live">{live} live now</span>;
   const next = matches.find((m) => m.status === "scheduled");

@@ -6,7 +6,8 @@ export const metadata: Metadata = { title: "More" };
 const LINKS = [
   ["/teams", "Teams", "Every faculty and its departments"],
   ["/players", "Players", "Search the registered players"],
-  ["/matches?show=completed", "Results", "Every finished match"],
+  ["/bookings", "Your bookings", "What you’ve booked, and requests to postpone"],
+  ["/matches?show=completed", "Match history", "Every match played, with scores and lineups"],
   ["/settings", "Settings", "Switch between dark and light"],
   ["/admin", "Staff area", "Score matches and manage teams, players and news"],
 ] as const;

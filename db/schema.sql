@@ -7,9 +7,11 @@ create table if not exists teams (
   color text not null check (color ~ '^#[0-9a-fA-F]{6}$'),
   -- Set for a department's team; empty for a faculty's own team.
   faculty_id text references teams check (faculty_id <> id),
-  unique nulls not distinct (faculty_id, name),
-  unique nulls not distinct (faculty_id, code)
+  -- One side of a friendly: a name for one match, with no players or page.
+  guest boolean not null default false
 );
+create unique index if not exists teams_name on teams (faculty_id, name) nulls not distinct where not guest;
+create unique index if not exists teams_code on teams (faculty_id, code) nulls not distinct where not guest;
 
 -- Cups that stay on the site between sessions. The standing ones come from lib/tournaments.ts.
 create table if not exists tournaments (
@@ -31,7 +33,9 @@ create table if not exists competitions (
   name text not null,
   format text not null check (format in ('league', 'knockout')),
   season text not null,
-  half_minutes int not null default 45 check (half_minutes between 5 and 45)
+  -- What its new matches start with; each match keeps its own.
+  half_minutes int not null default 45 check (half_minutes between 5 and 45),
+  break_minutes int not null default 15 check (break_minutes between 0 and 30)
 );
 
 create table if not exists competition_teams (
@@ -55,20 +59,37 @@ create table if not exists players (
 
 create table if not exists matches (
   id text primary key default gen_random_uuid()::text,
-  competition_id text not null references competitions,
+  -- Empty for a friendly.
+  competition_id text references competitions,
   round text not null,
   home_team_id text not null references teams,
   away_team_id text not null references teams,
   kickoff timestamptz not null,
   venue text not null,
   status text not null default 'scheduled'
-    check (status in ('scheduled', 'first_half', 'half_time', 'second_half', 'finished', 'postponed')),
+    check (status in ('scheduled', 'first_half', 'half_time', 'second_half', 'finished', 'postponed', 'void')),
   period_started_at timestamptz,
+  half_minutes int not null check (half_minutes between 5 and 45),
+  break_minutes int not null check (break_minutes between 0 and 30),
+  break_started_at timestamptz,
+  -- The voided match this one replaces. Voided matches stay, with their goals and cards.
+  replay_of text references matches on delete set null,
   home_pens int check (home_pens >= 0),
   away_pens int check (away_pens >= 0),
   check (home_team_id <> away_team_id),
   check ((home_pens is null) = (away_pens is null)),
   check (status not in ('first_half', 'second_half') or period_started_at is not null)
+);
+
+-- Every change to when a match is played. Shown publicly.
+create table if not exists moves (
+  id text primary key default gen_random_uuid()::text,
+  match_id text not null references matches on delete cascade,
+  kind text not null check (kind in ('postponed', 'voided')),
+  from_kickoff timestamptz not null,
+  to_kickoff timestamptz,
+  reason text not null default '',
+  at timestamptz not null default now()
 );
 
 create table if not exists match_events (
@@ -131,22 +152,38 @@ create table if not exists pitch (
   check (opens < closes)
 );
 
--- Holds names and phone numbers: only the staff area may show them. Rows go
--- about a month after the day booked.
+-- Holds names and phone numbers: only the staff area may show them. Kept as the
+-- booking history. A confirmed booking becomes a friendly in matches.
 create table if not exists bookings (
   id text primary key default gen_random_uuid()::text,
   day date not null,
   hour int not null check (hour between 0 and 23),
+  home text not null,
+  away text not null,
   name text not null,
   phone text not null,
-  purpose text not null,
   -- What the hour cost when they asked, in naira.
   price int not null check (price >= 0),
-  status text not null default 'requested' check (status in ('requested', 'confirmed', 'declined')),
+  status text not null default 'requested' check (status in ('requested', 'confirmed', 'declined', 'cancelled')),
+  match_id text references matches on delete set null,
+  -- Hash of the token on the phone it was made from, so that phone can list it.
+  device text not null,
   created_at timestamptz not null default now()
 );
--- Many can ask for an hour; only one can have it.
-create unique index if not exists bookings_confirmed on bookings (day, hour) where status = 'confirmed';
+
+-- Requests to postpone. Holds names and phone numbers, like bookings.
+create table if not exists postponements (
+  id text primary key default gen_random_uuid()::text,
+  match_id text not null references matches on delete cascade,
+  team text not null,
+  name text not null,
+  phone text not null,
+  reason text not null,
+  preferred timestamptz not null,
+  status text not null default 'requested' check (status in ('requested', 'approved', 'declined')),
+  device text not null,
+  created_at timestamptz not null default now()
+);
 
 create table if not exists staff (
   id text primary key default gen_random_uuid()::text,
@@ -165,6 +202,8 @@ create table if not exists sessions (
 );
 
 create index if not exists matches_kickoff on matches (kickoff);
+create index if not exists bookings_day on bookings (day);
+create index if not exists bookings_device on bookings (device);
 create index if not exists match_events_match on match_events (match_id);
 
 -- The site reads as the database owner, on the server. With row level security on
@@ -182,5 +221,7 @@ alter table substitutions enable row level security;
 alter table news enable row level security;
 alter table pitch enable row level security;
 alter table bookings enable row level security;
+alter table postponements enable row level security;
+alter table moves enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

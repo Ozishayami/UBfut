@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LiveRefresh } from "@/components/live-refresh";
-import { Badge, competitionOf, MatchState, teamOf } from "@/components/match";
+import { Badge, MatchState, teamOf } from "@/components/match";
 import { Stadium } from "@/components/stadium";
 import { getLeague } from "@/lib/data";
-import { byKickoff, isLive, score } from "@/lib/football";
+import { byKickoff, contextOf, isLive, score } from "@/lib/football";
 import { formatDay } from "@/lib/format";
 import type { League, Match } from "@/lib/types";
 
@@ -56,7 +56,7 @@ function NowPlaying({ match, league }: { match: Match; league: League }) {
   return (
     <li>
       <Link href={`/matches/${match.id}`} className="now">
-        <span className="now-top"><small>{competitionOf(league, match).name}, {match.round}</small><span>{!live && `${formatDay(match.kickoff)}, `}<MatchState match={match} league={league} /></span></span>
+        <span className="now-top"><small>{contextOf(league, match)}</small><span>{!live && `${formatDay(match.kickoff)}, `}<MatchState match={match} /></span></span>
         {([[match.homeTeamId, s.home], [match.awayTeamId, s.away]] as const).map(([id, goals]) => (
           <span key={id} className="side"><Badge team={teamOf(league, id)} /> <span>{teamOf(league, id).name}</span> {live && <b>{goals}</b>}</span>
         ))}

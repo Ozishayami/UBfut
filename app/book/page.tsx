@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { requestBooking } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { DayStrip } from "@/components/day-bar";
-import { confirmedHours, getPitch } from "@/lib/bookings";
+import { getPitch } from "@/lib/bookings";
 import { getLeague, usingSampleData } from "@/lib/data";
 import { dayKey, dayLabel, isDay, shiftDay } from "@/lib/days";
-import { DAYS_AHEAD, hourLabel, priceLabel, slots } from "@/lib/slots";
-import { requestBooking } from "./actions";
+import { FRIENDLY, slots } from "@/lib/schedule";
+import { DAYS_AHEAD, hourLabel, priceLabel } from "@/lib/slots";
 
 export const metadata: Metadata = { title: "Book the pitch" };
 
@@ -23,7 +25,7 @@ export default async function Book({ searchParams }: PageProps<"/book">) {
     const date = new Date(key);
     return { key, label: dayLabel(key, today), number: date.getUTCDate(), weekday: weekday.format(date), href: `/book?day=${key}` };
   });
-  const hours = slots(pitch, day, await confirmedHours(day), league, now);
+  const hours = slots(pitch, day, league.matches, now);
   const sample = usingSampleData();
   return (
     <div className="narrow booking">
@@ -47,15 +49,18 @@ export default async function Book({ searchParams }: PageProps<"/book">) {
               ))}
             </fieldset>
             <div className="stack">
+              <label>First team<input name="home" required maxLength={40} placeholder="Law 200 Level" /></label>
+              <label>Second team<input name="away" required maxLength={40} placeholder="Hall 3 Lions" /></label>
               <label>Your name<input name="name" required maxLength={80} autoComplete="name" /></label>
               <label>Phone number<input name="phone" type="tel" required maxLength={20} autoComplete="tel" placeholder="0803 123 4567" /></label>
-              <label>Who’s playing<input name="purpose" required maxLength={120} placeholder="Law 200 level training" /></label>
               <label className="trap" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
             </div>
+            <p className="muted">Two halves of {FRIENDLY.halfMinutes} minutes with a {FRIENDLY.breakMinutes}-minute break.</p>
             <p className="price"><span>Price for one hour</span><b>{priceLabel(pitch.price)}</b></p>
-            <p className="muted">{sample ? "This is the sample version: the price is made up, and nothing is booked or charged." : "You won’t be charged here yet. Staff will call to confirm and arrange payment. Only they see your name and number, which are deleted about a month after the day you asked for."}</p>
+            <p className="muted">{sample ? "This is the sample version: the price is made up, and nothing is booked or charged." : "You won’t be charged here yet. Staff will call to confirm and arrange payment. Team names show on Matches. Only staff see your name and number, which stay in the booking history."}</p>
           </ActionForm>
         ) : <p className="empty">No times left today. Try another day.</p>}
+        <p className="muted"><Link href="/bookings">See your bookings</Link></p>
       </div>
     </div>
   );

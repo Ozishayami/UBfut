@@ -1,30 +1,38 @@
-import { dayKey, hourOf } from "./days.ts";
-import type { League } from "./types";
+import type { Hours } from "./schedule";
+import type { Status } from "./types";
 
-export type Pitch = { /** First and last hour it can be used, on the 24-hour clock. */ opens: number; closes: number; /** Naira for one hour. */ price: number };
-export type Booking = { id: string; day: string; hour: number; name: string; phone: string; purpose: string; price: number; status: "requested" | "confirmed" | "declined" };
+export type Pitch = Hours & { /** Naira for one hour. */ price: number };
+export type Booking = {
+  id: string;
+  day: string;
+  hour: number;
+  home: string;
+  away: string;
+  name: string;
+  phone: string;
+  price: number;
+  status: "requested" | "confirmed" | "declined" | "cancelled";
+  /** The friendly it became, once confirmed. */
+  matchId: string | null;
+  matchStatus: Status | null;
+  /** When that friendly is now, in case it was moved. */
+  kickoff: Date | null;
+};
+export type Postponement = { id: string; matchId: string; team: string; name: string; phone: string; reason: string; preferred: Date; status: "requested" | "approved" | "declined"; createdAt: Date };
 
 /** How far ahead a pitch can be booked. */
 export const DAYS_AHEAD = 14;
-/** Hours a match keeps the pitch for, counted from kick-off. */
-const MATCH_HOURS = 2;
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
 export const priceLabel = (price: number) => (price ? naira.format(price) : "Free");
 export const hourLabel = (hour: number) => `${hour % 12 || 12}:00 ${hour % 24 < 12 ? "AM" : "PM"}`;
 
-/** Each hour still to come on a day, and what has it. There is one pitch, so every match is on it. */
-export function slots(pitch: Pitch, day: string, confirmed: number[], league: League, now: Date) {
-  const kickoffs = league.matches
-    .filter((m) => dayKey(m.kickoff) === day && m.status !== "postponed")
-    .map((m) => hourOf(m.kickoff));
-  const today = dayKey(now);
-  return Array.from({ length: pitch.closes - pitch.opens }, (_, i) => pitch.opens + i)
-    .filter((hour) => day > today || (day === today && hour > hourOf(now)))
-    .map((hour): { hour: number; state: "free" | "booked" | "match" } => {
-      if (kickoffs.some((k) => hour < k + MATCH_HOURS && hour + 1 > k)) return { hour, state: "match" };
-      return { hour, state: confirmed.includes(hour) ? "booked" : "free" };
-    });
+/** What to call a booking, going by the friendly it became. */
+export function bookingState(b: Booking) {
+  if (b.status !== "confirmed") return { requested: "Waiting for staff", declined: "Declined", cancelled: "Cancelled" }[b.status];
+  if (b.matchStatus === "finished") return "Played";
+  if (b.matchStatus === "postponed") return "Postponed, new time to come";
+  return b.matchStatus === "scheduled" || !b.matchStatus ? "Confirmed" : "On now";
 }
 
 /** A Nigerian number as 0XXXXXXXXXX, or null. */

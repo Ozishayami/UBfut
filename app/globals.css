@@ -92,6 +92,18 @@ section > h2, .head { margin-bottom: .75rem; }
 .board { background: var(--surface); margin: 1rem 0 0; border-radius: 16px; padding: 1.25rem; }
 .board-top, .board-foot { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; color: var(--muted); }
 .board-state { color: var(--ink); font-weight: 600; }
+.timer { display: grid; justify-items: center; gap: .2rem; margin-top: 1rem; font-variant-numeric: tabular-nums; }
+.timer b { font: 900 2.75rem/1 var(--display); }
+.timer i { font: 800 1.375rem/1 var(--display); color: var(--live); }
+.timer span { color: var(--muted); font-weight: 600; }
+.notes { margin-top: .75rem; padding: .9rem 1.25rem; border-radius: 16px; background: var(--surface); }
+.notes li + li { margin-top: .4rem; }
+.ask { margin-top: 2rem; }
+.ask summary { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 2rem; background: var(--raised); font-weight: 700; cursor: pointer; list-style: none; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask form { margin-top: .75rem; }
+.list .row { padding: .9rem 1rem; }
+.list .row small { display: block; }
 .board-main { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .75rem; margin: 1.25rem 0; }
 .board-team { display: grid; justify-items: center; gap: .6rem; text-align: center; font: 700 1.5rem/1 var(--display); }
 .board-score { font: 900 clamp(5rem, 19vw, 10rem)/.8 var(--display); display: flex; align-items: center; gap: .14em; }
@@ -209,7 +221,7 @@ button:disabled { opacity: .6; }
 .stack label { font-size: .9375rem; font-weight: 600; }
 .stack input, .stack select, .stack textarea { background: var(--field); }
 .stack textarea { padding: .6rem .75rem; resize: vertical; }
-.stack + .muted { margin-top: .75rem; }
+.stack + .muted, .list + .muted, .sheet > form + .muted { margin-top: .75rem; }
 .stack input[type="color"] { padding: .25rem; width: 5rem; }
 .stack fieldset { border: 0; padding: 0; margin: 0; }
 .stack legend { font-size: .9375rem; font-weight: 600; }

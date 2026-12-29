@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requestPostponement } from "@/app/actions";
+import { ActionForm } from "@/components/action-form";
 import { Lineups, MatchStats } from "@/components/lineups";
 import { LiveRefresh } from "@/components/live-refresh";
+import { Moves } from "@/components/moves";
 import { Badge, eventText, nameOf, Scoreboard, teamOf } from "@/components/match";
+import { TimeOptions } from "@/components/time-options";
+import { getPitch } from "@/lib/bookings";
 import { getLeague } from "@/lib/data";
-import type { League } from "@/lib/types";
+import { dayKey } from "@/lib/days";
+import { isLive, titleOf } from "@/lib/football";
+import { DEFAULT_HOURS, freeTimes } from "@/lib/schedule";
+import type { League, Match } from "@/lib/types";
 
 export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
   const [league, { id }] = await Promise.all([getLeague(), params]);
   const m = league.matches.find((x) => x.id === id);
-  return { title: m ? `${teamOf(league, m.homeTeamId).name} v ${teamOf(league, m.awayTeamId).name}` : "Match not found" };
+  return { title: m ? titleOf(league, m) : "Match not found" };
 }
 
 const LABEL = { goal: "Goal", penalty: "Goal", own_goal: "Goal", yellow: "Yellow card", red: "Red card" };
@@ -21,19 +29,43 @@ export default async function MatchPage({ params, searchParams }: PageProps<"/ma
   const match = league.matches.find((m) => m.id === id);
   if (!match) notFound();
   const started = match.status !== "scheduled" && match.status !== "postponed";
-  const tab = TABS.find(([key]) => key === query.tab)?.[0] ?? (started ? "summary" : "lineups");
+  const tab = TABS.find(([key]) => key === query.tab)?.[0] ?? (started || !match.competitionId ? "summary" : "lineups");
   return (
     <>
-      {match.status !== "finished" && <LiveRefresh />}
+      {(isLive(match) || !started) && <LiveRefresh />}
       <Scoreboard match={match} league={league} />
+      <Moves match={match} league={league} />
       <nav className="tabs" aria-label="Match">
-        {TABS.map(([key, label]) => <Link key={key} href={`/matches/${id}?tab=${key}`} scroll={false} aria-current={key === tab ? "true" : undefined}>{label}</Link>)}
+        {TABS.filter(([key]) => key !== "lineups" || match.competitionId).map(([key, label]) => <Link key={key} href={`/matches/${id}?tab=${key}`} scroll={false} aria-current={key === tab ? "true" : undefined}>{label}</Link>)}
       </nav>
       {tab === "lineups" ? <Lineups match={match} league={league} />
         : !started ? <p className="empty">This fills in once the match kicks off.</p>
         : tab === "stats" ? <MatchStats match={match} league={league} />
         : <Summary id={id} league={league} />}
+      {match.status === "scheduled" && <AskToPostpone match={match} league={league} />}
     </>
+  );
+}
+
+async function AskToPostpone({ match, league }: { match: Match; league: League }) {
+  const now = new Date();
+  // The first times on offer are later the same day, then the days after.
+  const times = freeTimes(league.matches, (await getPitch()) ?? DEFAULT_HOURS, match, new Date(Date.parse(match.kickoff) + 1), 7, match.id, now);
+  if (match.kickoff <= now.toISOString() || !times.length) return null;
+  return (
+    <details className="ask">
+      <summary>Ask to postpone this match</summary>
+      <ActionForm action={requestPostponement} submit="Send request" className="stack">
+        <input type="hidden" name="matchId" value={match.id} />
+        <label>Your team<select name="teamId" required defaultValue=""><option value="" disabled>Choose</option>{[match.homeTeamId, match.awayTeamId].map((t) => <option key={t} value={t}>{teamOf(league, t).name}</option>)}</select></label>
+        <label>Reason<textarea name="reason" required maxLength={300} rows={3} /></label>
+        <label>Time you’d prefer<select name="when" required><TimeOptions times={times} today={dayKey(now)} /></select></label>
+        <label>Your name<input name="name" required maxLength={80} autoComplete="name" /></label>
+        <label>Phone number<input name="phone" type="tel" required maxLength={20} autoComplete="tel" placeholder="0803 123 4567" /></label>
+        <label className="trap" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
+        <p className="muted">Only staff can approve this. They see your name and number; other people don’t.</p>
+      </ActionForm>
+    </details>
   );
 }
 
