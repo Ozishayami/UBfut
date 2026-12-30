@@ -26,7 +26,9 @@ The sample banner goes away once `DATABASE_URL` is set, so don't seed a database
 
 ## Deploy on Vercel
 
-Import the repository, add `DATABASE_URL` (the pooled connection string) and deploy. No other settings are needed.
+Import the repository, add `DATABASE_URL` (the pooled connection string) and deploy.
+
+Best XI votes are paid for with Paystack. Add `PAYSTACK_SECRET_KEY`, and in the Paystack dashboard set the webhook URL to `https://<your site>/api/paystack`. Until the key is set, voting can't be opened.
 
 ## How it fits together
 
@@ -36,7 +38,7 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 - `lib/days.ts`: what each Matches tab lists, day by day.
 - `lib/schedule.ts`: how long matches last and who has the pitch when. There is one pitch, so friendlies and tournament matches share one calendar and can't overlap.
 - `lib/bookings.ts`, `app/actions.ts`: booking and postponement requests. Anyone can ask; staff decide. A confirmed booking becomes a friendly in `matches`.
-- `lib/best-xi.ts`, `lib/elections.ts`: the Seasonal Best XI, 33 nominees and a vote for each place. One ballot per phone, which a determined person can get round; it does not check who is voting.
+- `lib/best-xi.ts`, `lib/elections.ts`, `lib/paystack.ts`: the Seasonal Best XI, 33 nominees and paid votes. An order is saved before paying and counts only once Paystack itself confirms the amount. Payments made after voting closes are listed for staff to refund.
 - `lib/device.ts`: people have no accounts, so their history follows the phone they used.
 - `lib/faculties.ts`: the faculties and departments a new database starts with.
 - `lib/tournaments.ts`: the cups that are always listed. Each session of a cup is a row in `competitions`.

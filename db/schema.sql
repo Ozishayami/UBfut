@@ -210,14 +210,32 @@ create table if not exists nominees (
   unique (id, election_id, slot)
 );
 
--- One vote for each place from each phone; device is the same hash as in bookings.
-create table if not exists votes (
-  election_id text not null,
+-- Paid votes. One order is one payment: some nominees, each given the same number of votes.
+-- Only 'paid' orders count. 'late' ones were paid after voting closed and need refunding.
+create table if not exists vote_orders (
+  -- Also the payment reference at Paystack.
+  id text primary key,
+  election_id text not null references elections on delete restrict,
+  quantity int not null check (quantity > 0),
+  -- What it cost, in naira.
+  amount int not null check (amount > 0),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'late')),
+  paid_at timestamptz,
+  -- Same hash as in bookings.
   device text not null,
+  created_at timestamptz not null default now(),
+  unique (id, election_id)
+);
+create index if not exists vote_orders_election on vote_orders (election_id, status);
+
+create table if not exists votes (
+  order_id text not null,
+  election_id text not null,
   slot int not null,
   nominee_id text not null,
-  primary key (election_id, device, slot),
-  foreign key (nominee_id, election_id, slot) references nominees (id, election_id, slot) on delete cascade
+  primary key (order_id, slot),
+  foreign key (order_id, election_id) references vote_orders (id, election_id) on delete cascade,
+  foreign key (nominee_id, election_id, slot) references nominees (id, election_id, slot) on delete restrict
 );
 
 create table if not exists staff (
@@ -264,6 +282,7 @@ alter table postponements enable row level security;
 alter table moves enable row level security;
 alter table elections enable row level security;
 alter table nominees enable row level security;
+alter table vote_orders enable row level security;
 alter table votes enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

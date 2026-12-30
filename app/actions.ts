@@ -1,13 +1,17 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import type { Result } from "@/app/admin/actions";
-import { SPOTS } from "@/lib/best-xi";
+import { MAX_VOTES, SPOTS, VOTE_PRICE } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
 import { getLeague, usingSampleData } from "@/lib/data";
 import { dayKey, dayLabel, isDay, shiftDay } from "@/lib/days";
 import { getSql } from "@/lib/db";
 import { rememberDevice } from "@/lib/device";
 import { teamOf } from "@/lib/football";
+import { paymentsReady, startPayment } from "@/lib/paystack";
 import { slots } from "@/lib/schedule";
 import { DAYS_AHEAD, hourLabel, phoneNumber } from "@/lib/slots";
 
@@ -94,31 +98,43 @@ export async function requestPostponement(_: Result, form: FormData): Promise<Re
   }
 }
 
-/** Saves a full ballot, replacing any earlier one from this phone. */
-export async function castVotes(_: Result, form: FormData): Promise<Result> {
-  const electionId = String(form.get("electionId"));
-  const choices = SPOTS.map(({ slot }) => ({ slot, nomineeId: String(form.get(`slot${slot}`) ?? "") }));
-  const missing = SPOTS.filter((s) => !choices.find((c) => c.slot === s.slot)?.nomineeId);
-  if (missing.length) return { error: `Choose a player for every position. Still to choose: ${missing.map((s) => s.name.toLowerCase()).join(", ")}.` };
-  if (usingSampleData()) return { error: "This is the sample version, so votes aren’t being counted." };
+/** Payments one phone may start in an hour without finishing. */
+const UNFINISHED = 20;
+
+/** Records what someone wants to vote for, then sends them to pay. Nothing counts until Paystack confirms it. */
+export async function buyVotes(_: Result, form: FormData): Promise<Result> {
+  const field = reader(form);
+  const electionId = field("electionId");
+  const choices = SPOTS.map(({ slot }) => ({ slot, nomineeId: field(`slot${slot}`) })).filter((c) => c.nomineeId);
+  const quantity = Number(field("quantity"));
+  const email = field("email");
+  if (!choices.length) return { error: "Choose at least one player." };
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_VOTES) return { error: `Votes for each player must be from 1 to ${MAX_VOTES}.` };
+  if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter your email address. Your receipt goes there." };
+  if (usingSampleData()) return { error: "This is the sample version, so nothing is charged and no votes are counted." };
+  if (!paymentsReady()) return { error: "Payment isn’t connected yet, so voting can’t be used." };
+  let checkout: string;
   try {
     const device = await rememberDevice();
-    const open = await getSql().begin(async (tx) => {
-      // Shared lock: many can vote at once, but closing waits for them.
-      const [election] = await tx`select 1 from elections where id = ${electionId} and opens_at <= now() and closes_at > now() for share`;
-      if (!election) return false;
-      await tx`
-        insert into votes ${tx(choices.map((c) => ({ ...c, electionId, device })))}
-        on conflict (election_id, device, slot) do update set nominee_id = excluded.nominee_id`;
-      return true;
+    const id = `xi-${randomUUID()}`;
+    const amount = choices.length * quantity * VOTE_PRICE;
+    const problem = await getSql().begin(async (tx) => {
+      const [election] = await tx`select 1 from elections where id = ${electionId} and opens_at <= now() and closes_at > now()`;
+      if (!election) return "Voting has closed.";
+      const [{ count }] = await tx`select count(*)::int as count from vote_orders where device = ${device} and status = 'pending' and created_at > now() - interval '1 hour'`;
+      if (count >= UNFINISHED) return "You’ve started a lot of payments without finishing them. Try again in an hour.";
+      await tx`insert into vote_orders ${tx({ id, electionId, quantity, amount, device })}`;
+      await tx`insert into votes ${tx(choices.map((c) => ({ ...c, electionId, orderId: id })))}`;
     });
-    if (!open) return { error: "Voting has closed." };
-    refresh();
-    return { done: "Your votes are in. You can change them until voting closes." };
+    if (problem) return { error: problem };
+    // Next has already checked that this matches the site's own address.
+    const origin = (await headers()).get("origin");
+    checkout = await startPayment({ reference: id, email, naira: amount, returnTo: `${origin}/best-xi/paid` });
   } catch (e) {
     // A choice that isn't a nominee for that place.
     if ((e as { code?: string }).code === "23503") return { error: "Those nominees have changed. Reload and choose again." };
     console.error(e);
-    return { error: "That wasn’t sent. Check your connection and try again." };
+    return { error: "Payment couldn’t be started. You haven’t been charged, so try again." };
   }
+  redirect(checkout);
 }

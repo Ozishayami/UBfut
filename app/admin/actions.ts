@@ -1,6 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { paymentsReady } from "@/lib/paystack";
 import { requireStaff, signIn, signOut, type Staff } from "@/lib/auth";
 import { NOMINEES, PER_SPOT, SPOTS } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
@@ -598,6 +599,7 @@ export async function openVoting(_: Result, form: FormData) {
     return getSql().begin(async (tx) => {
       const [election] = await tx`select closes_at from elections where id = ${id} for update`;
       if (!election || (election.closesAt && election.closesAt <= new Date())) throw new Invalid("Voting has already closed.");
+      if (!paymentsReady()) throw new Invalid("Connect Paystack before opening voting, because votes are paid for.");
       const [{ count }] = await tx`select count(*)::int as count from nominees where election_id = ${id}`;
       if (count !== NOMINEES) throw new Invalid(`Voting needs all ${NOMINEES} nominees. There are ${count}.`);
       await tx`update elections set opens_at = coalesce(opens_at, now()), closes_at = ${closes} where id = ${id}`;

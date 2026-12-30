@@ -23,8 +23,9 @@ export type Postponement = { id: string; matchId: string; team: string; name: st
 /** How far ahead a pitch can be booked. */
 export const DAYS_AHEAD = 14;
 
-const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
-export const priceLabel = (price: number) => (price ? naira.format(price) : "Free");
+const format = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
+export const naira = (amount: number) => format.format(amount);
+export const priceLabel = (price: number) => (price ? naira(price) : "Free");
 export const hourLabel = (hour: number) => `${hour % 12 || 12}:00 ${hour % 24 < 12 ? "AM" : "PM"}`;
 
 /** What to call a booking, going by the friendly it became. */

@@ -15,6 +15,10 @@ export const SPOTS: { slot: number; name: string; plays: Position; x: number; y:
   { slot: 11, name: "Left winger", plays: "FW", x: 18, y: 17 },
 ];
 export const PER_SPOT = 3;
+/** Naira for one vote for one player. */
+export const VOTE_PRICE = 150;
+/** Most votes one payment can give each player. */
+export const MAX_VOTES = 1000;
 export const NOMINEES = SPOTS.length * PER_SPOT;
 
 export type Nominee = {
