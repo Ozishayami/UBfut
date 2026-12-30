@@ -183,7 +183,7 @@ export function sampleLeague(now = new Date()): League {
     if (day % 2) addFriendly(day * 2 + 1, day, 17);
   }
   const moved = matches.find((m) => m.id === "friendly-4")!;
-  const moves: Move[] = [{ id: "move-1", matchId: moved.id, kind: "postponed", from: at(0, 17), to: moved.kickoff, reason: "The pitch was waterlogged." }];
+  const moves: Move[] = [{ id: "move-1", matchId: moved.id, kind: "postponed", from: at(0, 17), to: moved.kickoff, reason: "The pitch was waterlogged.", at: at(-1, 12) }];
 
   return {
     tournaments: PERMANENT,

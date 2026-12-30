@@ -30,6 +30,14 @@ Import the repository, add `DATABASE_URL` (the pooled connection string) and dep
 
 Best XI votes are paid for with Paystack. Add `PAYSTACK_SECRET_KEY`, and in the Paystack dashboard set the webhook URL to `https://<your site>/api/paystack`. Until the key is set, voting can't be opened.
 
+Match reminders are notifications sent to people's browsers. They need three settings and a timer:
+
+- `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: run `npx web-push generate-vapid-keys` once and keep them. Changing them drops everyone's reminders.
+- `CRON_SECRET`: any long random text.
+- Something that requests `https://<your site>/api/reminders` every 10 minutes with the header `Authorization: Bearer <CRON_SECRET>`. Vercel Cron does this on plans that allow it that often; otherwise use Supabase Cron or a similar scheduler.
+
+On iPhones, notifications only work once the site is added to the home screen.
+
 ## How it fits together
 
 - `db/schema.sql`: tables. Scores are never stored; they are counted from `match_events`.
@@ -39,6 +47,8 @@ Best XI votes are paid for with Paystack. Add `PAYSTACK_SECRET_KEY`, and in the 
 - `lib/schedule.ts`: how long matches last and who has the pitch when. There is one pitch, so friendlies and tournament matches share one calendar and can't overlap.
 - `lib/bookings.ts`, `app/actions.ts`: booking and postponement requests. Anyone can ask; staff decide. A confirmed booking becomes a friendly in `matches`.
 - `lib/best-xi.ts`, `lib/elections.ts`, `lib/paystack.ts`: the Seasonal Best XI, 33 nominees and paid votes. An order is saved before paying and counts only once Paystack itself confirms the amount. Payments made after voting closes are listed for staff to refund.
+- `lib/share.tsx`: the pictures shown when a link is shared, one for the site and one for each match.
+- `lib/notices.ts`, `lib/push.ts`: who hears about which match and when. Each run works out what is due, so a missed run catches up and nothing is sent twice.
 - `lib/device.ts`: people have no accounts, so their history follows the phone they used.
 - `lib/faculties.ts`: the faculties and departments a new database starts with.
 - `lib/tournaments.ts`: the cups that are always listed. Each session of a cup is a row in `competitions`.

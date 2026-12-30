@@ -310,6 +310,18 @@ button:disabled { opacity: .6; }
 .muted + .list, .list + form.stack { margin-top: .75rem; }
 .spots a[aria-current], .spots a[aria-current] small { background: var(--fill); color: #fff; }
 
+/* Reminders */
+.remind { margin: .75rem 0; }
+.remind button { min-height: 2.75rem; padding: 0 1.2rem; border: 0; border-radius: 2rem; background: var(--raised); color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.remind button[aria-pressed="true"] { background: var(--fill); color: #fff; }
+.remind p:empty { display: none; }
+.remind p { margin-top: .5rem; }
+.follow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding: .35rem 1rem; }
+.follow > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; text-decoration: none; }
+.follow b { font-weight: 600; }
+.follow .remind { display: contents; }
+.follow .remind p { flex-basis: 100%; margin: .25rem 0 .5rem; }
+
 /* Narrow phones */
 .spot-name { max-width: min(4.4rem, 17vw); }
 @media (max-width: 24rem) {

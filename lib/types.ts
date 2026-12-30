@@ -62,7 +62,7 @@ export type Match = {
   replayOf: string | null;
 };
 /** A change to when a match is played. Kept for good, and shown publicly. */
-export type Move = { id: string; matchId: string; kind: "postponed" | "voided"; from: string; /** Null when the new time wasn't settled yet. */ to: string | null; reason: string };
+export type Move = { id: string; matchId: string; kind: "postponed" | "voided"; from: string; /** Null when the new time wasn't settled yet. */ to: string | null; reason: string; /** When this was decided. */ at: string };
 export type MatchEvent = {
   id: string;
   matchId: string;

@@ -192,6 +192,8 @@ export async function saveMatchDetails(_: Result, form: FormData) {
       if (!staff.admin && at.getTime() !== Date.parse(match.kickoff)) throw new Invalid("Only an admin can change when a match is played.");
       if (match.status === "scheduled") refuseClash(league, hours, at, details, matchId);
       await sql`update matches set ${sql({ ...details, kickoff: at, round: match.competitionId ? text(form, "round", "Round") : "" })} where id = ${matchId}`;
+      // Recorded, so the match page says so and followers hear about it.
+      if (match.status === "scheduled" && at.getTime() !== Date.parse(match.kickoff)) await sql`insert into moves ${sql({ matchId, kind: "postponed", fromKickoff: match.kickoff, toKickoff: at, reason: "" })}`;
     });
     return "Details saved.";
   });

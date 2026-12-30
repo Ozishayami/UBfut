@@ -9,8 +9,9 @@ import { getPitch } from "@/lib/bookings";
 import { getLeague, usingSampleData } from "@/lib/data";
 import { dayKey, dayLabel, isDay, shiftDay } from "@/lib/days";
 import { getSql } from "@/lib/db";
-import { rememberDevice } from "@/lib/device";
+import { knownDevice, rememberDevice } from "@/lib/device";
 import { teamOf } from "@/lib/football";
+import { canFollow, pushKey, validAddress, type Address } from "@/lib/push";
 import { paymentsReady, startPayment } from "@/lib/paystack";
 import { slots } from "@/lib/schedule";
 import { DAYS_AHEAD, hourLabel, phoneNumber } from "@/lib/slots";
@@ -137,4 +138,38 @@ export async function buyVotes(_: Result, form: FormData): Promise<Result> {
     return { error: "Payment couldn’t be started. You haven’t been charged, so try again." };
   }
   redirect(checkout);
+}
+
+/** Single matches one phone may ask about at a time. */
+const REMINDERS = 100;
+
+/** Turns a reminder on or off for this phone. Returns what went wrong, if anything. */
+export async function setReminder(kind: "faculty" | "match", id: string, on: boolean, address: Address | null): Promise<string | null> {
+  if (!pushKey()) return "Reminders aren’t switched on yet.";
+  if ((kind !== "faculty" && kind !== "match") || typeof id !== "string") return "That can’t be followed.";
+  const db = getSql();
+  if (!on) {
+    const device = await knownDevice();
+    if (device) await (kind === "faculty" ? db`delete from follows where device = ${device} and team_id = ${id}` : db`delete from reminders where device = ${device} and match_id = ${id}`);
+    refresh();
+    return null;
+  }
+  if (!address || !validAddress(address)) return "This browser can’t show reminders. Open UBfut in Chrome and try again.";
+  if (!(await canFollow(kind, id))) return kind === "faculty" ? "That faculty is no longer listed." : "That match has already started.";
+  const device = await rememberDevice();
+  const { endpoint, p256dh, auth } = address;
+  const problem = await db.begin(async (tx) => {
+    // The same browser under a new cookie: the old one can't be used any more.
+    await tx`delete from push_devices where endpoint = ${endpoint} and device <> ${device}`;
+    await tx`insert into push_devices ${tx({ device, endpoint, p256dh, auth })} on conflict (device) do update set endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth`;
+    if (kind === "faculty") await tx`insert into follows ${tx({ device, teamId: id })} on conflict do nothing`;
+    else {
+      const [{ count }] = await tx`select count(*)::int as count from reminders r join matches m on m.id = r.match_id where r.device = ${device} and m.status in ('scheduled', 'postponed')`;
+      if (count >= REMINDERS) return `You can have ${REMINDERS} match reminders at once. Follow the faculty instead.`;
+      await tx`insert into reminders ${tx({ device, matchId: id })} on conflict do nothing`;
+    }
+    return null;
+  });
+  refresh();
+  return problem;
 }

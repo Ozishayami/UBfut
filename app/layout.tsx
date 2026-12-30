@@ -13,6 +13,8 @@ import { usingSampleData } from "@/lib/data";
 export const metadata: Metadata = {
   title: { default: "UBfut: University of Benin football", template: "%s | UBfut" },
   description: "Fixtures, live scores, tables, teams and registered players for football at the University of Benin.",
+  openGraph: { siteName: "UBfut", type: "website", locale: "en_NG" },
+  twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { themeColor: "#000000", viewportFit: "cover" };
 

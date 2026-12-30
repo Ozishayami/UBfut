@@ -238,6 +238,40 @@ create table if not exists votes (
   foreign key (nominee_id, election_id, slot) references nominees (id, election_id, slot) on delete restrict
 );
 
+-- Phones that take reminders, and where their browser says to send them.
+create table if not exists push_devices (
+  -- Same hash as in bookings.
+  device text primary key,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null
+);
+
+-- Faculties a phone follows: it hears about every match of theirs.
+create table if not exists follows (
+  device text not null references push_devices on delete cascade,
+  team_id text not null references teams on delete cascade,
+  at timestamptz not null default now(),
+  primary key (device, team_id)
+);
+
+-- Single matches a phone asked about.
+create table if not exists reminders (
+  device text not null references push_devices on delete cascade,
+  match_id text not null references matches on delete cascade,
+  at timestamptz not null default now(),
+  primary key (device, match_id)
+);
+
+-- What has been sent, so nothing goes out twice.
+create table if not exists notices (
+  device text not null references push_devices on delete cascade,
+  match_id text not null references matches on delete cascade,
+  kind text not null,
+  at timestamptz not null default now(),
+  primary key (device, match_id, kind)
+);
+
 create table if not exists staff (
   id text primary key default gen_random_uuid()::text,
   email text not null unique check (email = lower(email)),
@@ -284,5 +318,9 @@ alter table elections enable row level security;
 alter table nominees enable row level security;
 alter table vote_orders enable row level security;
 alter table votes enable row level security;
+alter table push_devices enable row level security;
+alter table follows enable row level security;
+alter table reminders enable row level security;
+alter table notices enable row level security;
 alter table staff enable row level security;
 alter table sessions enable row level security;

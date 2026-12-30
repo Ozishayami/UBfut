@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Form, MatchRow, teamOf } from "@/components/match";
 import { PlayerList } from "@/components/players";
+import { Remind } from "@/components/remind";
 import { getLeague } from "@/lib/data";
+import { knownDevice } from "@/lib/device";
+import { followedBy, pushKey } from "@/lib/push";
 import { byKickoff, departmentsOf, form } from "@/lib/football";
 
 export async function generateMetadata({ params }: PageProps<"/teams/[id]">): Promise<Metadata> {
@@ -24,6 +27,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
     <>
       {team.facultyId && <p className="crumb"><Link href={`/teams/${team.facultyId}`}>{teamOf(league, team.facultyId).name}</Link></p>}
       <div className="title"><Badge team={team} large /><h1>{team.name}</h1><Form results={form(id, league)} /></div>
+      {!team.facultyId && <Remind pushKey={pushKey()} kind="faculty" id={id} name={team.name} on={(await followedBy(await knownDevice())).faculties.includes(id)} />}
       {departments.length > 0 && (
         <section>
           <h2>Departments</h2>

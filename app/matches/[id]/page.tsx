@@ -7,18 +7,23 @@ import { Lineups, MatchStats } from "@/components/lineups";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Moves } from "@/components/moves";
 import { Badge, eventText, nameOf, Scoreboard, teamOf } from "@/components/match";
+import { Remind } from "@/components/remind";
 import { TimeOptions } from "@/components/time-options";
 import { getPitch } from "@/lib/bookings";
 import { getLeague } from "@/lib/data";
 import { dayKey } from "@/lib/days";
+import { knownDevice } from "@/lib/device";
 import { isLive, titleOf } from "@/lib/football";
+import { facultiesIn } from "@/lib/notices";
+import { followedBy, pushKey } from "@/lib/push";
+import { caption } from "@/lib/share";
 import { DEFAULT_HOURS, freeTimes } from "@/lib/schedule";
 import type { League, Match } from "@/lib/types";
 
 export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
   const [league, { id }] = await Promise.all([getLeague(), params]);
   const m = league.matches.find((x) => x.id === id);
-  return { title: m ? titleOf(league, m) : "Match not found" };
+  return m ? { title: titleOf(league, m), description: caption(league, m) } : { title: "Match not found" };
 }
 
 const LABEL = { goal: "Goal", penalty: "Goal", own_goal: "Goal", yellow: "Yellow card", red: "Red card" };
@@ -35,6 +40,7 @@ export default async function MatchPage({ params, searchParams }: PageProps<"/ma
       {(isLive(match) || !started) && <LiveRefresh />}
       <Scoreboard match={match} league={league} />
       <Moves match={match} league={league} />
+      {(match.status === "scheduled" || match.status === "postponed") && <RemindMe match={match} league={league} />}
       <nav className="tabs" aria-label="Match">
         {TABS.filter(([key]) => key !== "lineups" || match.competitionId).map(([key, label]) => <Link key={key} href={`/matches/${id}?tab=${key}`} scroll={false} aria-current={key === tab ? "true" : undefined}>{label}</Link>)}
       </nav>
@@ -45,6 +51,14 @@ export default async function MatchPage({ params, searchParams }: PageProps<"/ma
       {match.status === "scheduled" && <AskToPostpone match={match} league={league} />}
     </>
   );
+}
+
+async function RemindMe({ match, league }: { match: Match; league: League }) {
+  const followed = await followedBy(await knownDevice());
+  const faculty = facultiesIn(league, match).find((id) => followed.faculties.includes(id));
+  // Following already covers it.
+  if (faculty) return <p className="muted">You follow {teamOf(league, faculty).name}, so you’ll be reminded. <Link href="/reminders">Reminders</Link></p>;
+  return <Remind pushKey={pushKey()} kind="match" id={match.id} name={titleOf(league, match)} on={followed.matches.includes(match.id)} />;
 }
 
 async function AskToPostpone({ match, league }: { match: Match; league: League }) {

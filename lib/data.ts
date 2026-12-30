@@ -57,14 +57,14 @@ export async function queryLeague(sql: ISql): Promise<League> {
     sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
     sql<Tournament[]>`select id, name, played, open_to, per_faculty, squad_size, about from tournaments order by position`,
     sql<Team[]>`select id, name, code, color, faculty_id from teams where guest`,
-    sql<(Omit<Move, "from" | "to"> & { from: Date; to: Date | null })[]>`select id, match_id, kind, from_kickoff as "from", to_kickoff as "to", reason from moves order by at`,
+    sql<(Omit<Move, "from" | "to" | "at"> & { from: Date; to: Date | null; at: Date })[]>`select id, match_id, kind, from_kickoff as "from", to_kickoff as "to", reason, at from moves order by at`,
   ]);
   return {
     tournaments: [...tournaments],
     competitions: [...competitions],
     teams: [...teams],
     guests: [...guests],
-    moves: moves.map((m) => ({ ...m, from: m.from.toISOString(), to: m.to?.toISOString() ?? null })),
+    moves: moves.map((m) => ({ ...m, from: m.from.toISOString(), to: m.to?.toISOString() ?? null, at: m.at.toISOString() })),
     players: [...players],
     matches: matches.map((m) => ({ ...m, kickoff: m.kickoff.toISOString(), periodStartedAt: m.periodStartedAt?.toISOString() ?? null, breakStartedAt: m.breakStartedAt?.toISOString() ?? null })),
     events: [...events],

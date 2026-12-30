@@ -5,6 +5,7 @@ import { phoneNumber } from "../lib/slots";
 import { clashWith, FRIENDLY, freeTimes, pitchMinutes, slots, TOURNAMENT } from "../lib/schedule";
 import { NOMINEES, outcome, PER_SPOT, SPOTS, stageOf } from "../lib/best-xi";
 import { sampleElections } from "../lib/sample-xi";
+import { noticesAt, wants, type Follower } from "../lib/notices";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
@@ -296,5 +297,43 @@ describe("best XI", () => {
     expect(keeper(pick(b.id), [[a.id, 5], [b.id, 5]]).winner?.id).toBe(b.id);
     expect(keeper(pick(c.id), [[a.id, 5], [b.id, 5], [c.id, 2]]).winner).toBeNull();
     expect(keeper(past, []).winner).toBeNull();
+  });
+});
+
+describe("reminders", () => {
+  const base = sampleLeague(new Date("2027-01-01T09:00:00Z"));
+  const eng = base.teams.find((t) => t.facultyId === "engineering")!;
+  const kickoff = "2027-01-05T15:00:00.000Z";
+  const match = { ...base.matches.find((m) => m.status === "scheduled" && m.competitionId)!, id: "m", homeTeamId: eng.id, awayTeamId: "law", kickoff, replayOf: null };
+  const league = { ...base, matches: [match], moves: [] };
+  const early = "2027-01-01T00:00:00.000Z";
+  const who = (f: Partial<Follower>): Follower => ({ device: "d", faculties: [], matches: [], ...f });
+  const at = (iso: string, l = league) => noticesAt(l, new Date(iso)).map((n) => n.kind.split(" ")[0]);
+  it("goes out the day before and in the last hour, and at no other time", () => {
+    expect(at("2027-01-04T14:59:00Z")).toEqual([]);
+    expect(at("2027-01-04T15:00:00Z")).toEqual(["day"]);
+    expect(at("2027-01-05T10:00:00Z")).toEqual([]);
+    expect(at("2027-01-05T14:00:00Z")).toEqual(["hour"]);
+    expect(at("2027-01-05T15:00:00Z")).toEqual([]);
+  });
+  it("reaches followers of either faculty, through a department too, and nobody else", () => {
+    const [hour] = noticesAt(league, new Date("2027-01-05T14:30:00Z"));
+    const follows = (id: string) => wants(who({ faculties: [{ id, since: early }] }), hour, league);
+    expect(["engineering", "law", "arts"].map(follows)).toEqual([true, true, false]);
+    expect(wants(who({ matches: [{ id: "m", since: early }] }), hour, league)).toBe(true);
+    expect(wants(who({}), hour, league)).toBe(false);
+  });
+  it("doesn't tell someone who has just asked that the match is tomorrow", () => {
+    const [day] = noticesAt(league, new Date("2027-01-04T16:00:00Z"));
+    const asked = (since: string) => wants(who({ matches: [{ id: "m", since }] }), day, league);
+    expect([asked(early), asked("2027-01-04T15:30:00.000Z")]).toEqual([true, false]);
+  });
+  it("tells people about the latest move only, and carries a reminder over to a replay", () => {
+    const move = (id: string, to: string | null) => ({ id, matchId: "m", kind: "postponed" as const, from: kickoff, to, reason: "", at: "2027-01-02T10:00:00.000Z" });
+    const moved = { ...league, moves: [move("a", null), move("b", kickoff)] };
+    expect(noticesAt(moved, new Date("2027-01-02T11:00:00Z")).map((n) => n.body)).toEqual(["Moved to Tue 5 Jan, 4:00 PM."]);
+    const replay = { ...league, matches: [{ ...match, status: "void" as const }, { ...match, id: "r", replayOf: "m" }] };
+    const [hour] = noticesAt(replay, new Date("2027-01-05T14:30:00Z"));
+    expect([hour.match.id, wants(who({ matches: [{ id: "m", since: early }] }), hour, replay)]).toEqual(["r", true]);
   });
 });
