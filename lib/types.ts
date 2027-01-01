@@ -13,6 +13,8 @@ export type Tournament = {
   perFaculty: boolean;
   /** Players each team may register for it, if there is a set number. */
   squadSize: number | null;
+  /** The one level that may play, such as 200 for the Sophomore Cup. */
+  level: number | null;
   about: string;
 };
 /** One playing of a tournament, in one session. */
@@ -31,14 +33,17 @@ export type Competition = {
 };
 /** A faculty side, or a department side when it belongs to a faculty. */
 export type Team = { id: string; name: string; code: string; color: string; facultyId: string | null };
+/** One person, whichever teams they turn out for. */
 export type Player = {
   id: string;
+  /** Their department, or their faculty when it has none. */
   teamId: string;
   name: string;
-  shirtNumber: number;
   position: Position;
   level: number;
 };
+/** A player named on a team's approved card for one session of a tournament. */
+export type SquadPlace = { competitionId: string; teamId: string; playerId: string; shirtNumber: number };
 export type Match = {
   id: string;
   /** Null for a friendly. */
@@ -97,7 +102,9 @@ export type League = {
   teams: Team[];
   /** The two sides of each friendly. They have no players or pages. */
   guests: Team[];
+  /** Verified players only. */
   players: Player[];
+  squads: SquadPlace[];
   matches: Match[];
   events: MatchEvent[];
   lineups: Lineup[];

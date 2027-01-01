@@ -1,6 +1,6 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef } from "react";
-import type { Result } from "@/app/admin/actions";
+import type { Result } from "@/lib/forms";
 
 type Props = {
   action: (previous: Result, form: FormData) => Promise<Result>;

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fullName, MatchRow, teamOf } from "@/components/match";
 import { getLeague } from "@/lib/data";
-import { byKickoff } from "@/lib/football";
 import { POSITIONS } from "@/lib/format";
+import { statsOf } from "@/lib/squads";
 
 export async function generateMetadata({ params }: PageProps<"/players/[id]">): Promise<Metadata> {
   const [league, { id }] = await Promise.all([getLeague(), params]);
@@ -15,26 +15,30 @@ export default async function PlayerPage({ params }: PageProps<"/players/[id]">)
   const [league, { id }] = await Promise.all([getLeague(), params]);
   const player = league.players.find((p) => p.id === id);
   if (!player) notFound();
-  const team = teamOf(league, player.teamId);
-  const voided = new Set(league.matches.filter((m) => m.status === "void").map((m) => m.id));
-  const events = league.events.filter((e) => e.playerId === id && !voided.has(e.matchId));
-  const count = (...kinds: string[]) => events.filter((e) => kinds.includes(e.kind)).length;
-  const scoredIn = league.matches.filter((m) => events.some((e) => e.matchId === m.id && (e.kind === "goal" || e.kind === "penalty"))).sort(byKickoff).reverse();
+  const { matches, tournaments, goals, yellow, red } = statsOf(id, league);
+  const sides = [...new Set([player.teamId, ...league.squads.filter((s) => s.playerId === id).map((s) => s.teamId)])].map((t) => teamOf(league, t));
   return (
     <>
-      <div className="title">
-        <span className="shirt shirt-l">{player.shirtNumber}</span>
-        <h1>{player.name}</h1>
-      </div>
+      <h1>{player.name}</h1>
+      <p className="lede">{POSITIONS[player.position]}, {player.level} level</p>
       <dl className="facts">
-        <div><dt>Team</dt><dd><Link href={`/teams/${team.id}`}>{fullName(team, league)}</Link></dd></div>
-        <div><dt>Position</dt><dd>{POSITIONS[player.position]}</dd></div>
-        <div><dt>Level</dt><dd>{player.level}</dd></div>
-        <div><dt>Goals</dt><dd>{count("goal", "penalty")}</dd></div>
-        <div><dt>Yellow cards</dt><dd>{count("yellow")}</dd></div>
-        <div><dt>Red cards</dt><dd>{count("red")}</dd></div>
+        <div><dt>Matches</dt><dd>{matches.length}</dd></div>
+        <div><dt>Goals</dt><dd>{goals}</dd></div>
+        <div><dt>Tournaments</dt><dd>{tournaments.length}</dd></div>
+        <div><dt>Yellow cards</dt><dd>{yellow}</dd></div>
+        <div><dt>Red cards</dt><dd>{red}</dd></div>
       </dl>
-      <section><h2>Scored in</h2>{scoredIn.length ? <ul className="list">{scoredIn.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul> : <p className="empty">No goals yet.</p>}</section>
+      <div className="split even">
+        <div><section>
+          <h2>{sides.length > 1 ? "Plays for" : "Team"}</h2>
+          <ul className="list more">{sides.map((t) => <li key={t.id}><Link href={`/teams/${t.id}`}>{fullName(t, league)}</Link></li>)}</ul>
+          </section>
+          {tournaments.length > 0 && <section>
+            <h2>Tournaments played</h2>
+            <ul className="list more">{tournaments.map((c) => <li key={c.id}><Link href={`/tournaments/${c.tournamentId}${c.facultyId ? `/${c.facultyId}` : ""}`}><b>{c.name}</b><small>{c.season}</small></Link></li>)}</ul>
+          </section>}</div>
+        <section><h2>Matches played</h2>{matches.length ? <ul className="list">{matches.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul> : <p className="empty">No matches yet.</p>}</section>
+      </div>
     </>
   );
 }

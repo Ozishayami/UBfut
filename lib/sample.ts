@@ -3,7 +3,7 @@ import { score } from "./football.ts";
 import { guest } from "./guests.ts";
 import { FRIENDLY, TOURNAMENT } from "./schedule.ts";
 import { PERMANENT } from "./tournaments.ts";
-import type { EventKind, League, Match, MatchEvent, Move, Player, Position, Team } from "./types";
+import type { Competition, EventKind, League, Match, MatchEvent, Move, Player, Position, Team } from "./types";
 
 // Invented season used until DATABASE_URL is set, and by `npm run db:seed`.
 // Faculties are real; every player, fixture and result here is made up.
@@ -32,19 +32,17 @@ export function sampleLeague(now = new Date()): League {
         id: `${teamId}-${i + 1}`,
         teamId,
         name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`,
-        shirtNumber: i + 1,
         position,
         level: (1 + ((n * 7) % 5)) * 100,
       };
     }),
   );
-  // Each faculty's Sophomore Cup squad wears 21 up, and is all 200 level.
+  // Each faculty's Sophomore Cup squad is numbered from 21 in its ids, and is all 200 level.
   const SOPHOMORE = 20;
   for (const teamId of teamIds)
     for (const [i, position] of SQUAD.entries()) {
       const n = players.length;
-      const shirtNumber = SOPHOMORE + i + 1;
-      players.push({ id: `${teamId}-${shirtNumber}`, teamId, name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`, shirtNumber, position, level: 200 });
+      players.push({ id: `${teamId}-${SOPHOMORE + i + 1}`, teamId, name: `${FIRST[n % FIRST.length]} ${LAST[n % LAST.length]}`, position, level: 200 });
     }
   const offset = (matchId: string) => (matchId.startsWith("cup-") ? SOPHOMORE : 0);
 
@@ -185,13 +183,15 @@ export function sampleLeague(now = new Date()): League {
   const moved = matches.find((m) => m.id === "friendly-4")!;
   const moves: Move[] = [{ id: "move-1", matchId: moved.id, kind: "postponed", from: at(0, 17), to: moved.kickoff, reason: "The pitch was waterlogged.", at: at(-1, 12) }];
 
+  const competitions: Competition[] = [
+    { id: "vc-cup-2025-26", tournamentId: "vc-cup", facultyId: null, name: "VC Cup", format: "knockout", season: "2025/26", ...TOURNAMENT, teamIds },
+    { id: "engineering-deans-cup-2026-27", tournamentId: "deans-cup", facultyId: "engineering", name: "Engineering Dean’s Cup", format: "league", season: "2026/27", ...TOURNAMENT, teamIds: departmentIds },
+    { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", facultyId: null, name: "Sophomore Cup", format: "knockout", season: "2026/27", ...TOURNAMENT, teamIds },
+  ];
   return {
     tournaments: PERMANENT,
-    competitions: [
-      { id: "vc-cup-2025-26", tournamentId: "vc-cup", facultyId: null, name: "VC Cup", format: "knockout", season: "2025/26", ...TOURNAMENT, teamIds },
-      { id: "engineering-deans-cup-2026-27", tournamentId: "deans-cup", facultyId: "engineering", name: "Engineering Dean’s Cup", format: "league", season: "2026/27", ...TOURNAMENT, teamIds: departmentIds },
-      { id: "sophomore-cup-2026-27", tournamentId: "sophomore-cup", facultyId: null, name: "Sophomore Cup", format: "knockout", season: "2026/27", ...TOURNAMENT, teamIds },
-    ],
+    competitions,
+    squads: competitions.flatMap((c) => c.teamIds.flatMap((teamId) => SQUAD.map((_, i) => ({ competitionId: c.id, teamId, playerId: `${teamId}-${i + 1 + (c.tournamentId === "sophomore-cup" ? SOPHOMORE : 0)}`, shirtNumber: i + 1 })))),
     teams,
     guests,
     moves,
@@ -218,7 +218,7 @@ export function sampleLeague(now = new Date()): League {
       {
         id: "squad-lists-published",
         title: "Squad lists are now published",
-        body: "Registered players are listed under More, then Players. Search by name or filter by team.\n\nIf a shirt number or level is wrong, tell your faculty sports representative.",
+        body: "Registered players are listed under More, then Players. Search by name or filter by team.\n\nIf something is wrong, tell your faculty’s Director of Sports.",
         publishedAt: ago(9 * 24 * 60),
         tournamentId: null,
       },

@@ -10,7 +10,7 @@ export function sampleElections(now = new Date()): { elections: Election[]; vote
   const nominate = (id: string, skip: number): Nominee[] => {
     const used = new Set<string>();
     return SPOTS.flatMap(({ slot, plays }) => {
-      const free = league.players.filter((p) => p.position === plays && p.shirtNumber < 21 && !used.has(p.id));
+      const free = league.players.filter((p) => p.position === plays && Number(p.id.split("-").at(-1)) < 21 && !used.has(p.id));
       return Array.from({ length: PER_SPOT }, (_, i) => {
         // Spread across teams.
         const p = free[(skip + slot * 7 + i * 11) % free.length];

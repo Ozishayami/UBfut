@@ -7,6 +7,7 @@ const LINKS = [
   ["/best-xi", "Seasonal Best XI", "Vote for the best player in each position"],
   ["/teams", "Teams", "Every faculty and its departments"],
   ["/players", "Players", "Search the registered players"],
+  ["/join", "Player sign-up", "Register to play, or see your profile"],
   ["/reminders", "Reminders", "Follow a faculty and hear about its matches"],
   ["/bookings", "Your bookings", "What you’ve booked, and requests to postpone"],
   ["/matches?show=completed", "Match history", "Every match played, with scores and lineups"],

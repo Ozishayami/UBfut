@@ -13,3 +13,5 @@ export const POSITIONS = { GK: "Goalkeeper", DF: "Defender", MF: "Midfielder", F
 
 /** Value for a datetime-local input, in Benin City time (UTC+1 all year). */
 export const toLocalInput = (iso: string) => new Date(Date.parse(iso) + 3_600_000).toISOString().slice(0, 16);
+
+export const LEVELS = [100, 200, 300, 400, 500, 600, 700, 800, 900];

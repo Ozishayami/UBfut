@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { ISql } from "postgres";
 import { getSql } from "./db";
 import { sampleLeague } from "./sample";
-import type { Competition, League, Lineup, Match, MatchEvent, Move, NewsItem, Player, Substitution, Team, Tournament } from "./types";
+import type { Competition, League, Lineup, Match, MatchEvent, Move, NewsItem, Player, SquadPlace, Substitution, Team, Tournament } from "./types";
 
 export const usingSampleData = () => !process.env.DATABASE_URL;
 
@@ -35,14 +35,14 @@ export function forgetLeague() {
 
 /** Uncached read; pass a transaction to see the season as that transaction does. */
 export async function queryLeague(sql: ISql): Promise<League> {
-  const [competitions, teams, players, matches, events, news, lineups, substitutions, tournaments, guests, moves] = await Promise.all([
+  const [competitions, teams, players, matches, events, news, lineups, substitutions, tournaments, guests, moves, squads] = await Promise.all([
     sql<Competition[]>`
       select c.id, c.tournament_id, c.faculty_id, c.name, c.format, c.season, c.half_minutes, c.break_minutes,
         coalesce(array_agg(ct.team_id) filter (where ct.team_id is not null), '{}') as team_ids
       from competitions c left join competition_teams ct on ct.competition_id = c.id
       group by c.id order by c.format, c.name`,
     sql<Team[]>`select id, name, code, color, faculty_id from teams where not guest order by name`,
-    sql<Player[]>`select id, team_id, name, shirt_number, position, level from players order by shirt_number`,
+    sql<Player[]>`select id, team_id, name, position, level from players where approved order by name`,
     sql<(Omit<Match, "kickoff" | "periodStartedAt" | "breakStartedAt"> & { kickoff: Date; periodStartedAt: Date | null; breakStartedAt: Date | null })[]>`
       select id, competition_id, round, home_team_id, away_team_id, kickoff, venue, status, period_started_at, home_pens, away_pens, half_minutes, break_minutes, break_started_at, replay_of
       from matches order by kickoff`,
@@ -55,9 +55,10 @@ export async function queryLeague(sql: ISql): Promise<League> {
       from lineups l left join lineup_players p using (match_id, team_id)
       group by l.match_id, l.team_id`,
     sql<Substitution[]>`select id, match_id, team_id, off_id, on_id, minute from substitutions order by minute`,
-    sql<Tournament[]>`select id, name, played, open_to, per_faculty, squad_size, about from tournaments order by position`,
+    sql<Tournament[]>`select id, name, played, open_to, per_faculty, squad_size, level, about from tournaments order by position`,
     sql<Team[]>`select id, name, code, color, faculty_id from teams where guest`,
     sql<(Omit<Move, "from" | "to" | "at"> & { from: Date; to: Date | null; at: Date })[]>`select id, match_id, kind, from_kickoff as "from", to_kickoff as "to", reason, at from moves order by at`,
+    sql<SquadPlace[]>`select competition_id, team_id, player_id, shirt_number from squads order by shirt_number`,
   ]);
   return {
     tournaments: [...tournaments],
@@ -66,6 +67,7 @@ export async function queryLeague(sql: ISql): Promise<League> {
     guests: [...guests],
     moves: moves.map((m) => ({ ...m, from: m.from.toISOString(), to: m.to?.toISOString() ?? null, at: m.at.toISOString() })),
     players: [...players],
+    squads: [...squads],
     matches: matches.map((m) => ({ ...m, kickoff: m.kickoff.toISOString(), periodStartedAt: m.periodStartedAt?.toISOString() ?? null, breakStartedAt: m.breakStartedAt?.toISOString() ?? null })),
     events: [...events],
     lineups: lineups.map((l) => ({ ...l, starters: Array.from({ length: 11 }, (_, i) => l.starters.find((s) => s.slot === i + 1)?.id ?? null) })),

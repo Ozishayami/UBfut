@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { place } from "@/lib/lineups";
+import { numberIn, squadFor } from "@/lib/squads";
 import type { League, Match } from "@/lib/types";
 import { Badge, teamOf } from "./match";
 import { PlayerList } from "./players";
@@ -48,7 +49,7 @@ export function Lineups({ match, league }: { match: Match; league: League }) {
           {sides.map(({ team }) => (
             <section key={team.id}>
               <div className="head"><h2>{team.name}</h2><Link href={`/teams/${team.id}`}>Team page</Link></div>
-              <PlayerList players={league.players.filter((p) => p.teamId === team.id)} league={league} />
+              <PlayerList players={squadFor(league, match.competitionId, team.id)} league={league} />
             </section>
           ))}
         </div>
@@ -70,7 +71,7 @@ export function Lineups({ match, league }: { match: Match; league: League }) {
                 return p && (
                   <li key={playerId} style={{ left: `${x}%`, top: `${y}%` }}>
                     <Link href={`/players/${p.id}`}>
-                      <span className="spot" style={{ background: team.color }}>{p.shirtNumber}</span>
+                      <span className="spot" style={{ background: team.color }}>{numberIn(league, match, p.id)}</span>
                       <span className="spot-name"><span className="sr">{p.name}</span><span aria-hidden="true">{p.name.split(" ").at(-1)}</span></span>
                     </Link>
                     <Marks playerId={playerId} match={match} league={league} />
@@ -87,9 +88,9 @@ export function Lineups({ match, league }: { match: Match; league: League }) {
             <div className="head"><h2 className="side"><Badge team={team} /> <span>{team.name} bench</span></h2></div>
             {lineup.bench.length ? (
               <ul className="list">
-                {lineup.bench.map(player).filter((p) => !!p).sort((a, b) => a.shirtNumber - b.shirtNumber).map((p) => (
+                {lineup.bench.map(player).filter((p) => !!p).sort((a, b) => (numberIn(league, match, a.id) ?? 100) - (numberIn(league, match, b.id) ?? 100)).map((p) => (
                   <li key={p.id} className="event">
-                    <span className="shirt">{p.shirtNumber}</span>
+                    <span className="shirt">{numberIn(league, match, p.id)}</span>
                     <Link href={`/players/${p.id}`}><b>{p.name}</b></Link>
                     <Marks playerId={p.id} match={match} league={league} />
                   </li>

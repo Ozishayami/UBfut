@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Form from "next/form";
+import Link from "next/link";
 import { PlayerList } from "@/components/players";
 import { TeamOptions } from "@/components/team-options";
 import { getLeague } from "@/lib/data";
@@ -19,6 +20,7 @@ export default async function Players({ searchParams }: PageProps<"/players">) {
   return (
     <>
       <h1>Registered players</h1>
+      <p className="lede">Play for your department or faculty? <Link href="/join">Register as a player</Link></p>
       <Form action="/players" className="search" key={`${q}|${teamId}`}>
         <label>Name<input type="search" name="q" defaultValue={q} autoComplete="off" /></label>
         <label>Team

@@ -21,6 +21,8 @@ create table if not exists tournaments (
   open_to text not null default '',
   per_faculty boolean not null default false,
   squad_size int check (squad_size between 7 and 50),
+  -- The one level that may play, if it is limited.
+  level int check (level between 100 and 900),
   about text not null default '',
   position int generated always as identity
 );
@@ -44,17 +46,74 @@ create table if not exists competition_teams (
   primary key (competition_id, team_id)
 );
 
--- Everything in this table is shown publicly. Keep matric numbers, phone
--- numbers and the like out of it.
+-- One row per person. Shown publicly once approved. Matric numbers, phone numbers
+-- and the like are never collected; the email used to sign in is in player_accounts.
 create table if not exists players (
   id text primary key default gen_random_uuid()::text,
   team_id text not null references teams,
   name text not null,
-  shirt_number int not null check (shirt_number between 1 and 99),
   position text not null check (position in ('GK', 'DF', 'MF', 'FW')),
   level int not null check (level between 100 and 900),
   registered_at timestamptz not null default now(),
-  unique (team_id, shirt_number)
+  -- Set by the faculty's Director of Sports (DOS), or by an approved team card.
+  approved boolean not null default false,
+  approved_by text
+);
+
+-- Who may edit a player's details. Private.
+create table if not exists player_accounts (
+  email text primary key check (email = lower(email)),
+  player_id text unique references players on delete set null,
+  -- The DOS turned down what they last sent.
+  declined boolean not null default false
+);
+create table if not exists player_codes (
+  id text primary key default gen_random_uuid()::text,
+  email text not null,
+  device text not null,
+  code_hash text not null,
+  tries int not null default 0,
+  sent_at timestamptz not null default now()
+);
+create table if not exists player_sessions (
+  token_hash text primary key,
+  email text not null references player_accounts on delete cascade,
+  expires_at timestamptz not null
+);
+
+-- A team's card for one session of a tournament. Whoever has the token is the coach.
+create table if not exists cards (
+  competition_id text not null,
+  team_id text not null,
+  token text not null unique,
+  status text not null default 'open' check (status in ('open', 'sent', 'returned', 'approved')),
+  formation text not null default '4-4-2',
+  note text not null default '',
+  sent_at timestamptz,
+  approved_by text,
+  primary key (competition_id, team_id),
+  foreign key (competition_id, team_id) references competition_teams on delete cascade
+);
+-- What the coach last sent. slot is as in lineup_players; none means shortlisted.
+create table if not exists card_players (
+  competition_id text not null,
+  team_id text not null,
+  player_id text not null references players on delete cascade,
+  shirt_number int not null check (shirt_number between 1 and 99),
+  slot int check (slot between 1 and 11),
+  primary key (competition_id, team_id, player_id),
+  foreign key (competition_id, team_id) references cards on delete cascade
+);
+-- The squad as last approved. It stands while a changed card waits for the DOS.
+create table if not exists squads (
+  competition_id text not null,
+  team_id text not null,
+  player_id text not null references players on delete cascade,
+  shirt_number int not null check (shirt_number between 1 and 99),
+  -- One team per player in each session.
+  primary key (competition_id, player_id),
+  unique (competition_id, team_id, shirt_number),
+  foreign key (competition_id, team_id) references cards on delete cascade
 );
 
 create table if not exists matches (
@@ -279,6 +338,9 @@ create table if not exists staff (
   password_hash text not null,
   -- Admins alone postpone and void matches, and choose the other admins.
   admin boolean not null default false,
+  -- Set for a faculty's Director of Sports, who can only reach that faculty's players and cards.
+  faculty_id text references teams on delete cascade,
+  check (not (admin and faculty_id is not null)),
   failed_sign_ins int not null default 0,
   locked_until timestamptz
 );
@@ -304,6 +366,12 @@ alter table tournaments enable row level security;
 alter table competitions enable row level security;
 alter table competition_teams enable row level security;
 alter table players enable row level security;
+alter table player_accounts enable row level security;
+alter table player_codes enable row level security;
+alter table player_sessions enable row level security;
+alter table cards enable row level security;
+alter table card_players enable row level security;
+alter table squads enable row level security;
 alter table matches enable row level security;
 alter table match_events enable row level security;
 alter table lineups enable row level security;

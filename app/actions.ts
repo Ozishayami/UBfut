@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { Result } from "@/app/admin/actions";
+import type { Result } from "@/lib/forms";
 import { MAX_VOTES, SPOTS, VOTE_PRICE } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
 import { getLeague, usingSampleData } from "@/lib/data";

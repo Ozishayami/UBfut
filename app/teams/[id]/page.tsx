@@ -8,6 +8,7 @@ import { getLeague } from "@/lib/data";
 import { knownDevice } from "@/lib/device";
 import { followedBy, pushKey } from "@/lib/push";
 import { byKickoff, departmentsOf, form } from "@/lib/football";
+import { squadFor } from "@/lib/squads";
 
 export async function generateMetadata({ params }: PageProps<"/teams/[id]">): Promise<Metadata> {
   const [league, { id }] = await Promise.all([getLeague(), params]);
@@ -18,7 +19,10 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
   const [league, { id }] = await Promise.all([getLeague(), params]);
   const team = league.teams.find((t) => t.id === id);
   if (!team) notFound();
-  const squad = league.players.filter((p) => p.teamId === id);
+  // The newest session with an approved card for this team.
+  const session = league.competitions.filter((c) => league.squads.some((s) => s.competitionId === c.id && s.teamId === id)).sort((a, b) => b.season.localeCompare(a.season))[0];
+  const squad = session ? squadFor(league, session.id, id) : [];
+  const others = league.players.filter((p) => p.teamId === id && !squad.some((s) => s.id === p.id));
   const matches = league.matches.filter((m) => m.homeTeamId === id || m.awayTeamId === id).sort(byKickoff);
   const toPlay = matches.filter((m) => m.status !== "finished");
   const results = matches.filter((m) => m.status === "finished").reverse();
@@ -40,7 +44,10 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
           {results.length > 0 && <section><h2>Results</h2><ul className="list">{results.map((m) => <MatchRow key={m.id} match={m} league={league} showDay />)}</ul></section>}
           {!matches.length && <p className="empty">No matches scheduled yet.</p>}
         </div>
-        <section><h2>Squad</h2>{squad.length ? <PlayerList players={squad} league={league} /> : <p className="empty">No players registered yet.</p>}</section>
+        <section>
+          {session && <><h2>Squad</h2><p className="muted">{session.name} {session.season}</p><PlayerList players={squad} league={league} /></>}
+          {(others.length > 0 || !session) && <><h2>{session ? "Other players" : "Players"}</h2>{others.length ? <PlayerList players={others} league={league} /> : <p className="empty">No players registered yet.</p>}</>}
+        </section>
       </div>
     </>
   );

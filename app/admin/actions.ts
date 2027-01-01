@@ -1,41 +1,23 @@
 "use server";
-import { refresh } from "next/cache";
+import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { paymentsReady } from "@/lib/paystack";
 import { requireStaff, signIn, signOut, type Staff } from "@/lib/auth";
 import { NOMINEES, PER_SPOT, SPOTS } from "@/lib/best-xi";
 import { getPitch } from "@/lib/bookings";
-import { forgetLeague, queryLeague } from "@/lib/data";
+import { queryLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
 import { isLive, titleOf } from "@/lib/football";
 import { formatDay, formatTime } from "@/lib/format";
-import { FORMATIONS, MIN_STARTERS, onPitch } from "@/lib/lineups";
+import { emailIn, Invalid, oneOf, optional, save, text, whole, type Result } from "@/lib/forms";
+import { publishLineup } from "@/lib/cards";
+import { onPitch } from "@/lib/lineups";
+import { squadFor } from "@/lib/squads";
 import { guest } from "@/lib/guests";
 import { clashWith, DEFAULT_HOURS, FRIENDLY, freeTimes, kickoffAt, pitchMinutes, type Hours, type Timing } from "@/lib/schedule";
+import { hashPassword } from "@/lib/password";
 import type { League, Match, Status } from "@/lib/types";
 
-export type Result = { error?: string; done?: string } | null;
-
-/** A problem the person can fix; its message is shown on the form. */
-class Invalid extends Error {}
-
-function text(form: FormData, key: string, label: string, max = 120) {
-  const value = String(form.get(key) ?? "").trim();
-  if (!value) throw new Invalid(`${label} is missing.`);
-  if (value.length > max) throw new Invalid(`${label} is too long. Keep it under ${max} characters.`);
-  return value;
-}
-function whole(form: FormData, key: string, label: string, min: number, max: number) {
-  const raw = String(form.get(key) ?? "").trim();
-  const value = Number(raw);
-  if (!raw || !Number.isInteger(value) || value < min || value > max) throw new Invalid(`${label} must be a whole number from ${min} to ${max}.`);
-  return value;
-}
-function oneOf<T extends string>(form: FormData, key: string, label: string, options: readonly T[]) {
-  const value = form.get(key) as T;
-  if (!options.includes(value)) throw new Invalid(`Choose a ${label}.`);
-  return value;
-}
 /** datetime-local values are Benin City time, UTC+1 all year. */
 function localTime(form: FormData, key: string, label: string) {
   const value = new Date(`${form.get(key)}:00+01:00`);
@@ -49,24 +31,11 @@ const slug = (name: string) => {
   return s;
 };
 
-/** Checks sign-in, runs the write, turns expected failures into messages. */
+/** Checks sign-in, then writes. */
 async function write(run: (staff: Staff) => Promise<string>, adminOnly = false): Promise<Result> {
   const staff = await requireStaff();
   if (adminOnly && !staff.admin) return { error: "Only an admin can do this." };
-  let done: string;
-  try {
-    done = await run(staff);
-  } catch (e) {
-    if (e instanceof Invalid) return { error: e.message };
-    const code = (e as { code?: string }).code;
-    if (code === "23505") return { error: "That already exists. Check the name, code or shirt number." };
-    if (code === "23503") return { error: "Something else still uses this, or it was removed. Reload and check." };
-    console.error(e);
-    return { error: "That wasn’t saved. Check your connection and try again." };
-  }
-  forgetLeague();
-  refresh();
-  return { done };
+  return save(() => run(staff));
 }
 
 export async function logIn(_: Result, form: FormData): Promise<Result> {
@@ -153,13 +122,15 @@ export async function addEvent(_: Result, form: FormData) {
     const kind = oneOf(form, "kind", "type of event", ["goal", "penalty", "own_goal", "yellow", "red"]);
     const who = text(form, "who", "Player");
     const matchId = String(form.get("matchId"));
-    const [match] = await sql`select home_team_id, away_team_id, status from matches where id = ${matchId}`;
+    const league = await queryLeague(sql);
+    const match = league.matches.find((m) => m.id === matchId);
     if (!match) throw new Invalid("That match no longer exists.");
     if (["scheduled", "postponed", "void"].includes(match.status)) throw new Invalid("Start the match before adding events.");
     let teamId = who.startsWith("team:") ? who.slice(5) : null;
     const playerId = teamId ? null : who;
-    if (playerId) teamId = (await sql`select team_id from players where id = ${playerId}`)[0]?.teamId;
-    if (!teamId || ![match.homeTeamId, match.awayTeamId].includes(teamId)) throw new Invalid("Choose a player from one of these two teams.");
+    const teams = [match.homeTeamId, match.awayTeamId];
+    if (playerId) teamId = teams.find((t) => squadFor(league, match.competitionId, t).some((p) => p.id === playerId)) ?? null;
+    if (!teamId || !teams.includes(teamId)) throw new Invalid("Choose a player from one of these two teams.");
     await sql`insert into match_events ${sql({ matchId, teamId, playerId, kind, minute: whole(form, "minute", "Minute", 1, 130) })}`;
     return kind === "yellow" || kind === "red" ? "Card added." : "Goal added.";
   });
@@ -200,29 +171,7 @@ export async function saveMatchDetails(_: Result, form: FormData) {
 }
 
 export async function saveLineup(_: Result, form: FormData) {
-  return write(async () => {
-    const sql = getSql();
-    const matchId = String(form.get("matchId"));
-    const teamId = String(form.get("teamId"));
-    const formation = oneOf(form, "formation", "formation", FORMATIONS);
-    const starters = Array.from({ length: 11 }, (_, i) => ({ playerId: String(form.get(`slot${i + 1}`) ?? ""), slot: i + 1 })).filter((s) => s.playerId);
-    const named = [...starters, ...form.getAll("bench").map((id) => ({ playerId: String(id), slot: null }))].map((p) => ({ ...p, matchId, teamId }));
-    const ids = named.map((p) => p.playerId);
-    if (starters.length < MIN_STARTERS) throw new Invalid(`Choose at least ${MIN_STARTERS} starters.`);
-    if (new Set(ids).size !== ids.length) throw new Invalid("A player is named twice. Each can start or be on the bench, not both.");
-    await sql.begin(async (tx) => {
-      // Locking the match stops a substitution landing while the lineup is replaced.
-      const [match] = await tx`select id from matches where id = ${matchId} and ${teamId} in (home_team_id, away_team_id) for update`;
-      if (!match) throw new Invalid("That team isn’t in this match.");
-      if ((await tx`select 1 from substitutions where match_id = ${matchId} and team_id = ${teamId}`).length) throw new Invalid("Remove the substitutions before changing this lineup.");
-      const squad = await tx`select id from players where team_id = ${teamId} and id in ${tx(ids)}`;
-      if (squad.length !== ids.length) throw new Invalid("Someone in this lineup is no longer registered with the team. Reload and check.");
-      await tx`delete from lineups where match_id = ${matchId} and team_id = ${teamId}`;
-      await tx`insert into lineups ${tx({ matchId, teamId, formation })}`;
-      await tx`insert into lineup_players ${tx(named)}`;
-    });
-    return "Lineup published.";
-  });
+  return write(() => publishLineup(form, String(form.get("matchId")), String(form.get("teamId"))));
 }
 export async function addSubstitution(_: Result, form: FormData) {
   return write(async () => {
@@ -287,14 +236,15 @@ export async function removeFixture(_: Result, form: FormData) {
 }
 
 export async function addPlayer(_: Result, form: FormData) {
-  return write(async () => {
+  return write(async (staff) => {
     const sql = getSql();
     const player = {
       name: text(form, "name", "Name", 80),
       teamId: text(form, "teamId", "Team"),
-      shirtNumber: whole(form, "shirtNumber", "Shirt number", 1, 99),
       position: oneOf(form, "position", "position", ["GK", "DF", "MF", "FW"]),
       level: whole(form, "level", "Level", 100, 900),
+      approved: true,
+      approvedBy: staff.name,
     };
     await sql`insert into players ${sql(player)}`;
     return `${player.name} registered.`;
@@ -350,17 +300,12 @@ export async function removeTeam(_: Result, form: FormData) {
   if (result?.done) redirect("/admin/teams");
   return result;
 }
-/** Free text that may be left blank. */
-function optional(form: FormData, key: string, label: string, max: number) {
-  const value = String(form.get(key) ?? "").replace(/\r\n/g, "\n").trim();
-  if (value.length > max) throw new Invalid(`${label} is too long. Keep it under ${max} characters.`);
-  return value;
-}
 const tournamentDetails = (form: FormData) => ({
   name: text(form, "name", "Name", 60),
   played: optional(form, "played", "How often it’s played", 80),
   openTo: optional(form, "openTo", "Who can play", 120),
   squadSize: String(form.get("squadSize") ?? "").trim() ? whole(form, "squadSize", "Players in each squad", 7, 50) : null,
+  level: form.get("level") ? whole(form, "level", "Level", 100, 900) : null,
   about: optional(form, "about", "About", 5_000),
 });
 export async function addTournament(_: Result, form: FormData) {
@@ -543,7 +488,7 @@ export async function setAdmin(_: Result, form: FormData) {
     // Nobody can drop their own access, so there is always an admin left.
     if (id === staff.id) throw new Invalid("Another admin has to change your access.");
     const admin = form.get("admin") === "yes";
-    const [person] = await getSql()`update staff set admin = ${admin} where id = ${id} returning name`;
+    const [person] = await getSql()`update staff set admin = ${admin} where id = ${id} and faculty_id is null returning name`;
     if (!person) throw new Invalid("That account no longer exists.");
     return admin ? `${person.name} is now an admin.` : `${person.name} is no longer an admin.`;
   }, true);
@@ -628,5 +573,40 @@ export async function settleLevel(_: Result, form: FormData) {
       await tx`update nominees set picked = (id = ${String(form.get("id"))}) where election_id = ${nominee.electionId} and slot = ${nominee.slot}`;
       return `${nominee.name} wins it.`;
     });
+  }, true);
+}
+
+const newPassword = () => randomBytes(12).toString("base64url");
+/** Accounts for each faculty's Director of Sports. They reach their own faculty's players and cards, and nothing else. */
+export async function addDos(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const name = text(form, "name", "Name", 80);
+    const email = emailIn(form);
+    const facultyId = text(form, "facultyId", "Faculty");
+    const [faculty] = await sql`select name from teams where id = ${facultyId} and faculty_id is null and not guest`;
+    if (!faculty) throw new Invalid("That faculty no longer exists.");
+    if ((await sql`select 1 from staff where email = ${email}`).length) throw new Invalid("That email already has an account.");
+    const password = newPassword();
+    await sql`insert into staff ${sql({ name, email, facultyId, passwordHash: await hashPassword(password) })}`;
+    return `${name} can sign in under More, Staff area, with ${email} and this password: ${password} It’s shown only once, so send it to them now.`;
+  }, true);
+}
+export async function resetDos(_: Result, form: FormData) {
+  return write(async () => {
+    const sql = getSql();
+    const password = newPassword();
+    const passwordHash = await hashPassword(password);
+    const id = String(form.get("id"));
+    const [dos] = await sql`update staff set password_hash = ${passwordHash}, failed_sign_ins = 0, locked_until = null where id = ${id} and faculty_id is not null returning name`;
+    if (!dos) throw new Invalid("That account no longer exists.");
+    await sql`delete from sessions where staff_id = ${id}`;
+    return `New password for ${dos.name}: ${password} It’s shown only once.`;
+  }, true);
+}
+export async function removeDos(_: Result, form: FormData) {
+  return write(async () => {
+    await getSql()`delete from staff where id = ${String(form.get("id"))} and faculty_id is not null`;
+    return "Account removed.";
   }, true);
 }

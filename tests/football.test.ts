@@ -9,6 +9,7 @@ import { noticesAt, wants, type Follower } from "../lib/notices";
 import { sampleLeague } from "../lib/sample";
 import { defaultTeams } from "../lib/faculties";
 import { FORMATIONS, onPitch, place } from "../lib/lineups";
+import { canPlayFor, cardProblem, squadFor, statsOf, type CardPlayer } from "../lib/squads";
 import type { League, Match, MatchEvent } from "../lib/types";
 
 const match = (over: Partial<Match> = {}): Match => ({
@@ -18,11 +19,11 @@ const match = (over: Partial<Match> = {}): Match => ({
 let id = 0;
 const event = (teamId: string, kind: MatchEvent["kind"] = "goal", matchId = "m"): MatchEvent => ({ id: String(id++), matchId, teamId, playerId: `${teamId}1`, minute: 10, kind });
 const league = (matches: Match[], events: MatchEvent[]): League => ({
-  tournaments: [{ id: "t", name: "T", played: "", openTo: "", perFaculty: false, squadSize: null, about: "" }],
+  tournaments: [{ id: "t", name: "T", played: "", openTo: "", perFaculty: false, squadSize: null, level: null, about: "" }],
   competitions: [{ id: "l", tournamentId: "t", facultyId: null, name: "L", format: "league", season: "", halfMinutes: 45, breakMinutes: 15, teamIds: ["a", "b", "c"] }],
   teams: ["a", "b", "c"].map((t) => ({ id: t, name: t, code: t, color: "#000000", facultyId: null })),
-  guests: [], moves: [],
-  players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, shirtNumber: 9, position: "FW", level: 100 })),
+  guests: [], moves: [], squads: [],
+  players: ["a", "b"].map((t) => ({ id: `${t}1`, teamId: t, name: t, position: "FW", level: 100 })),
   matches, events, lineups: [], substitutions: [], news: [],
 });
 
@@ -335,5 +336,52 @@ describe("reminders", () => {
     const replay = { ...league, matches: [{ ...match, status: "void" as const }, { ...match, id: "r", replayOf: "m" }] };
     const [hour] = noticesAt(replay, new Date("2027-01-05T14:30:00Z"));
     expect([hour.match.id, wants(who({ matches: [{ id: "m", since: early }] }), hour, replay)]).toEqual(["r", true]);
+  });
+});
+
+describe("players and squads", () => {
+  const base = league([], []);
+  const teams = [
+    { id: "eng", name: "Engineering", code: "ENG", color: "#000000", facultyId: null },
+    { id: "civ", name: "Civil", code: "CIV", color: "#000000", facultyId: "eng" },
+    { id: "law", name: "Law", code: "LAW", color: "#000000", facultyId: null },
+  ];
+  const l = { ...base, teams };
+  it("lets a player turn out for their department and its faculty only", () => {
+    expect(canPlayFor({ teamId: "civ" }, "civ", l)).toBe(true);
+    expect(canPlayFor({ teamId: "civ" }, "eng", l)).toBe(true);
+    expect(canPlayFor({ teamId: "civ" }, "law", l)).toBe(false);
+    expect(canPlayFor({ teamId: "eng" }, "civ", l)).toBe(false);
+  });
+  const squad = (over: Partial<CardPlayer> = {}): CardPlayer[] => Array.from({ length: 20 }, (_, i) => ({ name: `P${i + 1}`, teamId: "civ", level: 200, number: i + 1, slot: i < 11 ? i + 1 : null, ...(i === 3 ? over : {}) }));
+  const check = (players: CardPlayer[], team = "eng", level: number | null = 200) => cardProblem(players, team, { squadSize: 20, level }, l);
+  it("accepts a good card and names what is wrong with a bad one", () => {
+    expect(check(squad())).toBeNull();
+    expect(check([...squad(), { ...squad()[19], name: "Extra", number: 30 }])).toContain("up to 20");
+    expect(check(squad({ number: 9 }))).toBe("P4 and P9 both have number 9.");
+    expect(check(squad({ number: 0 }))).toContain("P4");
+    expect(check(squad({ teamId: "law" }))).toContain("another department or faculty");
+    expect(check(squad({ level: 300 }))).toContain("200 level only");
+    expect(check(squad({ level: 300 }), "eng", null)).toBeNull();
+    expect(check(squad({ slot: 5 }))).toContain("same place");
+    expect(check(squad().slice(0, 6))).toContain("at least 7");
+  });
+  it("uses the approved squad, and everyone registered until there is one", () => {
+    expect(squadFor(base, "l", "a").map((p) => [p.id, p.number])).toEqual([["a1", null]]);
+    const named = { ...base, squads: [{ competitionId: "l", teamId: "a", playerId: "b1", shirtNumber: 4 }] };
+    expect(squadFor(named, "l", "a").map((p) => [p.id, p.number])).toEqual([["b1", 4]]);
+  });
+  it("adds up one player's record across teams and tournaments, without voided or unplayed matches", () => {
+    const player = (teamId: string, kind: MatchEvent["kind"], matchId: string): MatchEvent => ({ ...event(teamId, kind, matchId), playerId: "a1" });
+    const lineup = (matchId: string, teamId: string, starts: boolean) => ({ matchId, teamId, formation: "4-4-2", starters: [starts ? "a1" : null], bench: starts ? [] : ["a1"] });
+    const s = {
+      ...league([match({ id: "1" }), match({ id: "2", competitionId: "vc" }), match({ id: "3", status: "void" }), match({ id: "4" }), match({ id: "5", status: "scheduled" }), match({ id: "6" })], [player("a", "goal", "1"), player("c", "penalty", "2"), player("a", "own_goal", "1"), player("a", "goal", "3")]),
+      lineups: [lineup("1", "a", true), lineup("3", "a", true), lineup("4", "a", false), lineup("5", "a", true), lineup("6", "a", false)],
+      substitutions: [{ id: "s", matchId: "6", teamId: "a", offId: null, onId: "a1", minute: 60 }],
+    };
+    s.competitions.push({ ...s.competitions[0], id: "vc", season: "2" });
+    const stats = statsOf("a1", s);
+    expect(stats.matches.map((m) => m.id).sort()).toEqual(["1", "2", "6"]);
+    expect([stats.goals, stats.tournaments.length]).toEqual([2, 2]);
   });
 });

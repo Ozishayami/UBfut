@@ -15,6 +15,7 @@ import { clock, isLive, score } from "@/lib/football";
 import { toLocalInput } from "@/lib/format";
 import { onPitch } from "@/lib/lineups";
 import { DEFAULT_HOURS, freeTimes } from "@/lib/schedule";
+import { numberIn, squadFor } from "@/lib/squads";
 import { addEvent, addSubstitution, moveMatch, postponeMatch, removeEvent, removeSubstitution, saveMatchDetails, savePenalties, voidMatch } from "../../actions";
 
 export const metadata: Metadata = { title: "Score match" };
@@ -39,7 +40,7 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
   const events = league.events.filter((e) => e.matchId === id).sort((a, b) => b.minute - a.minute);
   const subs = league.substitutions.filter((x) => x.matchId === id);
   const sides = [match.homeTeamId, match.awayTeamId].map((teamId) => ({ team: teamOf(league, teamId), lineup: league.lineups.find((l) => l.matchId === id && l.teamId === teamId) }));
-  const label = (playerId: string) => `${league.players.find((p) => p.id === playerId)?.shirtNumber ?? ""} ${nameOf(playerId, league)}`;
+  const label = (playerId: string) => `${numberIn(league, match, playerId) ?? ""} ${nameOf(playerId, league)}`;
   const s = score(match, events);
   const started = isLive(match) || match.status === "finished";
   const minute = clock(match, new Date())?.minute;
@@ -79,7 +80,7 @@ export default async function ScoreMatch({ params }: PageProps<"/admin/matches/[
                   <option value="" disabled>Choose a player</option>
                   {[match.homeTeamId, match.awayTeamId].map((t) => (
                     <optgroup key={t} label={teamOf(league, t).name}>
-                      {league.players.filter((p) => p.teamId === t).map((p) => <option key={p.id} value={p.id}>{p.shirtNumber} {p.name}</option>)}
+                      {squadFor(league, match.competitionId, t).map((p) => <option key={p.id} value={p.id}>{p.number} {p.name}</option>)}
                       <option value={`team:${t}`}>Player not known ({teamOf(league, t).name})</option>
                     </optgroup>
                   ))}

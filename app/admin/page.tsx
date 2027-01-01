@@ -14,14 +14,15 @@ export const metadata: Metadata = { title: "Staff area" };
 
 const LINKS = [
   ["/admin/fixtures", "Fixtures", "Add or remove matches"],
-  ["/admin/players", "Players", "Register players"],
+  ["/admin/squads", "Team cards", "Cards and sign-ups waiting in each faculty"],
+  ["/admin/players", "Players", "See or add registered players"],
   ["/admin/tournaments", "Tournaments", "Write each cup’s details and set up its sessions"],
   ["/admin/teams", "Faculties and departments", "Add, rename or remove them"],
   ["/admin/bookings", "Pitch bookings", "Answer requests, set hours and price, see the history"],
   ["/admin/postponements", "Requests to postpone", "Approve or decline them"],
   ["/admin/best-xi", "Best XI", "Nominees and voting for the end of the session"],
   ["/admin/news", "News", "Publish stories"],
-  ["/admin/staff", "Staff", "See who can approve postponements"],
+  ["/admin/staff", "Staff", "Admins, and each faculty’s Director of Sports"],
 ] as const;
 
 export default async function Admin() {

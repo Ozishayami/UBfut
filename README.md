@@ -57,9 +57,22 @@ On iPhones, notifications only work once the site is added to the home screen.
 - `components/intro.tsx`: opening animation, played once per tab. Its words are at the top.
 - `app/`: pages. Live pages refresh every 20 seconds.
 
+## Players and team cards
+
+1. A player registers at `/join` with a code sent to their email. They stay private until verified. No matric or phone number is asked for.
+2. The DOS makes a card for each of their teams in a tournament and sends the coach its link (`/card/…`). A coach has no account.
+3. The coach picks a squad and starting 11 from registered players, adding anyone who hasn't registered, and sends it back.
+4. The DOS approves it or returns it with a note. Approval publishes the squad and verifies everyone on it. A DOS can also verify players without a card.
+5. Before each match the coach chooses the starting 11 from the approved squad. Later squad changes go back to the DOS.
+
+- `lib/squads.ts`: who may play for which team, the rules for a card, and a player's record, which is always counted from matches and never typed in.
+- `lib/cards.ts`, `app/squad-actions.ts`: cards, and every write by players, coaches and a DOS.
+- `lib/account.ts`, `lib/mail.ts`: email codes, sent with Resend. Sign-up stays closed until `RESEND_API_KEY` and `MAIL_FROM` are set.
+- `requireStaff()` keeps a DOS out of the rest of the staff area; `requireFaculty()` lets in that faculty's DOS and admins.
+
 ## Staff area
 
-`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. The first account is an admin. Only admins can postpone, void or move matches, answer requests to postpone, and make other staff admins, under Staff. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
+`/admin` needs a database and a staff account. From there staff publish lineups, start and stop each half, make substitutions, record goals and cards, and manage fixtures, players, teams, tournaments, news and pitch bookings. Public pages pick up changes within about 20 seconds. The first account is an admin. Only admins can postpone, void or move matches, answer requests to postpone, and make other staff admins, under Staff. Admins also add each faculty's Director of Sports (DOS) there. Run `db:staff` again with the same email to reset a password and sign that account out everywhere.
 
 - `lib/auth.ts`: sign-in and sessions. Every admin page and action calls `requireStaff()`.
 - `app/admin/actions.ts`: every staff write. Anything that takes pitch time goes through `withPitch()`, one at a time.
