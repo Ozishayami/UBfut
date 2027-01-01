@@ -8,6 +8,7 @@ import { TeamOptions } from "@/components/team-options";
 import { currentAccount } from "@/lib/account";
 import { getLeague } from "@/lib/data";
 import { mailReady } from "@/lib/mail";
+import { accountCode } from "@/lib/squads";
 import { deleteProfile, leave, saveProfile } from "../squad-actions";
 
 export const metadata: Metadata = { title: "Player sign-up", description: "Register as a player on UBfut, so coaches can pick you and your matches and goals are kept on your page." };
@@ -26,7 +27,7 @@ export default async function Join() {
         </>
       ) : (
         <>
-          {me.declined && !player && <p className="notes">Your Director of Sports didn’t approve your details. Check them and send them again.</p>}
+          {me.declined && !player && <p className="notes">Your Director of Sports didn’t accept this profile. If that’s a mistake, talk to them, then send your details again.</p>}
           {player?.approved ? (
             <>
               <p className="notes"><b>Verified.</b> {fullName(teamOf(league, player.teamId), league)}, {player.level} level. <Link href={`/players/${player.id}`}>See your page</Link></p>
@@ -35,7 +36,7 @@ export default async function Join() {
             </>
           ) : (
             <>
-              {player && <p className="notes"><b>Waiting to be verified.</b> Your page opens once your Director of Sports approves you, or approves a team card with you on it.</p>}
+              {player && <p className="notes"><b>Waiting to be verified.</b> Your page opens once your coach calls you up. Your code is <b>{accountCode(player.id)}</b>. If someone else signed up with your name, give your coach this code so they pick you.</p>}
               <ActionForm key={player?.id ?? "new"} action={saveProfile} submit={player ? "Save changes" : "Register"} className="stack" keep>
                 <PlayerFields player={player} teams={<TeamOptions league={league} departmentsOnly />} />
               </ActionForm>

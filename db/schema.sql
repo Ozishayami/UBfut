@@ -55,7 +55,7 @@ create table if not exists players (
   position text not null check (position in ('GK', 'DF', 'MF', 'FW')),
   level int not null check (level between 100 and 900),
   registered_at timestamptz not null default now(),
-  -- Set by the faculty's Director of Sports (DOS), or by an approved team card.
+  -- Set when a coach calls them up, or by the faculty's Director of Sports (DOS).
   approved boolean not null default false,
   approved_by text
 );
@@ -86,11 +86,9 @@ create table if not exists cards (
   competition_id text not null,
   team_id text not null,
   token text not null unique,
-  status text not null default 'open' check (status in ('open', 'sent', 'returned', 'approved')),
+  status text not null default 'open' check (status in ('open', 'sent')),
   formation text not null default '4-4-2',
-  note text not null default '',
   sent_at timestamptz,
-  approved_by text,
   primary key (competition_id, team_id),
   foreign key (competition_id, team_id) references competition_teams on delete cascade
 );
@@ -104,7 +102,7 @@ create table if not exists card_players (
   primary key (competition_id, team_id, player_id),
   foreign key (competition_id, team_id) references cards on delete cascade
 );
--- The squad as last approved. It stands while a changed card waits for the DOS.
+-- The squad as published. Naming a player here is what verifies them.
 create table if not exists squads (
   competition_id text not null,
   team_id text not null,

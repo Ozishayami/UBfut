@@ -7,7 +7,7 @@ export type Member = { id: string; name: string; number: number | null };
 export const canPlayFor = (player: { teamId: string }, teamId: string, league: Pick<League, "teams">) =>
   player.teamId === teamId || league.teams.find((t) => t.id === player.teamId)?.facultyId === teamId;
 
-/** The approved squad for one session, or everyone registered with the team while there isn't one. */
+/** The called-up squad for one session, or everyone registered with the team while there isn't one. */
 export function squadFor(league: League, competitionId: string | null, teamId: string): (Player & { number: number | null })[] {
   const places = league.squads.filter((s) => s.competitionId === competitionId && s.teamId === teamId).sort((a, b) => a.shirtNumber - b.shirtNumber);
   if (!places.length) return league.players.filter((p) => p.teamId === teamId).map((p) => ({ ...p, number: null }));
@@ -17,7 +17,7 @@ export function squadFor(league: League, competitionId: string | null, teamId: s
   });
 }
 
-/** What a player wore in a match, if their team had an approved squad. */
+/** What a player wore in a match, if their team had a squad. */
 export const numberIn = (league: League, match: Match, playerId: string) =>
   league.squads.find((s) => s.competitionId === match.competitionId && s.playerId === playerId)?.shirtNumber ?? null;
 
@@ -44,7 +44,7 @@ export function statsOf(playerId: string, league: League) {
 }
 
 export type CardPlayer = { name: string; teamId: string; level: number; number: number; slot: number | null };
-/** The first thing wrong with a team card, or null. The same rules apply when it is sent and when it is approved. */
+/** The first thing wrong with a team card, or null. */
 export function cardProblem(players: CardPlayer[], teamId: string, rules: { squadSize: number | null; level: number | null }, league: Pick<League, "teams">): string | null {
   const starters = players.filter((p) => p.slot !== null);
   const most = rules.squadSize ?? 50;
@@ -61,3 +61,6 @@ export function cardProblem(players: CardPlayer[], teamId: string, rules: { squa
   }
   return null;
 }
+
+/** A short code only the account's owner and their coach see, to tell two accounts with one name apart. */
+export const accountCode = (playerId: string) => playerId.replace(/[^a-z0-9]/gi, "").slice(0, 5).toUpperCase();

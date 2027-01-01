@@ -21,7 +21,7 @@ export default async function CoachLineup({ params }: PageProps<"/card/[token]/[
     <div className="article">
       <h1>{teamOf(league, card.teamId).name} lineup</h1>
       <p className="lede">{teamOf(league, match.homeTeamId).name} v {teamOf(league, match.awayTeamId).name}, {formatDay(match.kickoff)} at {formatTime(match.kickoff)}</p>
-      {!approved ? <p className="empty">Your squad has to be approved first.</p>
+      {!approved ? <p className="empty">Publish your squad first.</p>
         : match.status !== "scheduled" && match.status !== "postponed" ? <p className="empty">This match has started. Ask the match staff to change the lineup.</p>
         : <LineupForm matchId={matchId} teamId={card.teamId} squad={squadFor(league, card.competitionId, card.teamId)} lineup={lineup} token={token} />}
       <p className="back"><Link href={`/card/${token}`}>Back to your card</Link></p>

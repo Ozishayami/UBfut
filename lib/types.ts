@@ -42,7 +42,7 @@ export type Player = {
   position: Position;
   level: number;
 };
-/** A player named on a team's approved card for one session of a tournament. */
+/** A player named on a team's card for one session of a tournament. */
 export type SquadPlace = { competitionId: string; teamId: string; playerId: string; shirtNumber: number };
 export type Match = {
   id: string;

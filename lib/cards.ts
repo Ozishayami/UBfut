@@ -9,8 +9,7 @@ import type { League, Player, Position } from "./types";
 type Sql = ReturnType<typeof getSql>;
 type Tx = Parameters<Parameters<Sql["begin"]>[1]>[0];
 
-export type CardStatus = "open" | "sent" | "returned" | "approved";
-export type Card = { competitionId: string; teamId: string; token: string; status: CardStatus; formation: string; note: string; sentAt: Date | null; approvedBy: string | null };
+export type Card = { competitionId: string; teamId: string; token: string; status: "open" | "sent"; formation: string; sentAt: Date | null };
 export type CardEntry = Player & { shirtNumber: number; slot: number | null; approved: boolean; signedUp: boolean };
 export type Candidate = Player & { approved: boolean };
 
@@ -69,13 +68,28 @@ function readCard(raw: string): Sent {
   return { formation: data.formation, players };
 }
 
-/** Saves the coach's card and hands it to the DOS. The squad already approved stands until they answer. */
+/**
+ * For players dropped from a card. One only a coach had verified, who never played, goes back to
+ * how they were: an account waits again, and a name the coach typed is removed.
+ */
+export async function release(ids: string[], tx: Tx) {
+  if (!ids.length) return;
+  const back = await tx<{ id: string }[]>`
+    update players p set approved = false, approved_by = null where id in ${tx(ids)} and approved_by like '% coach'
+      and not exists (select 1 from squads x where x.player_id = p.id) and not exists (select 1 from lineup_players x where x.player_id = p.id)
+      and not exists (select 1 from match_events x where x.player_id = p.id) and not exists (select 1 from nominees x where x.player_id = p.id)
+    returning id`;
+  if (back.length) await tx`delete from players p where id in ${tx(back.map((p) => p.id))} and not exists (select 1 from player_accounts a where a.player_id = p.id)`;
+}
+
+/** Publishes the coach's card. Calling a player up verifies that account, so every stat goes to it. */
 export async function sendCard(token: string, raw: string, league: League) {
   const sent = readCard(raw);
   await getSql().begin(async (tx) => {
     const [card] = await tx<Card[]>`select * from cards where token = ${token} for update`;
     if (!card || !isOpen(card.competitionId, league)) throw new Invalid("This card has closed. Ask your DOS for a new link.");
     const rules = rulesFor(card.competitionId, league)!;
+    const team = league.teams.find((t) => t.id === card.teamId)!;
     const known = new Map((await candidatesFor(card.teamId, tx)).map((p) => [p.id, p]));
     const names = new Map([...known.values()].map((p) => [plain(p.name), p.name]));
     const players = sent.players.map((p) => {
@@ -91,44 +105,27 @@ export async function sendCard(token: string, raw: string, league: League) {
     if (new Set(players.filter((p) => p.id).map((p) => p.id)).size !== players.filter((p) => p.id).length) throw new Invalid("A player is on the card twice.");
     const problem = cardProblem(players, card.teamId, rules, league);
     if (problem) throw new Invalid(problem);
+    const where = { competitionId: card.competitionId, teamId: card.teamId };
+    const before = await tx<{ playerId: string }[]>`delete from squads where competition_id = ${card.competitionId} and team_id = ${card.teamId} returning player_id`;
     await tx`delete from card_players where competition_id = ${card.competitionId} and team_id = ${card.teamId}`;
     for (const p of players) {
       const [{ id }] = p.id ? [{ id: p.id }] : await tx<{ id: string }[]>`insert into players ${tx({ name: p.name, teamId: p.teamId, position: p.position, level: p.level })} returning id`;
-      await tx`insert into card_players ${tx({ competitionId: card.competitionId, teamId: card.teamId, playerId: id, shirtNumber: p.number, slot: p.slot })}`;
+      const [taken] = await tx<{ team: string }[]>`select t.name as team from squads s join teams t on t.id = s.team_id where s.competition_id = ${card.competitionId} and s.player_id = ${id}`;
+      if (taken) throw new Invalid(`${p.name} is already playing for ${taken.team} in this tournament.`);
+      await tx`insert into card_players ${tx({ ...where, playerId: id, shirtNumber: p.number, slot: p.slot })}`;
+      await tx`insert into squads ${tx({ ...where, playerId: id, shirtNumber: p.number })}`;
+      await tx`update players set approved = true, approved_by = ${`${team.name} coach`} where id = ${id} and not approved`;
     }
-    // Names typed on an earlier version and since dropped.
-    await tx`
-      delete from players p where not approved and team_id = ${card.teamId}
-        and not exists (select 1 from player_accounts a where a.player_id = p.id) and not exists (select 1 from card_players c where c.player_id = p.id)`;
-    await tx`update cards set status = 'sent', formation = ${sent.formation}, note = '', sent_at = now() where token = ${token}`;
+    await release(before.map((p) => p.playerId), tx);
+    await tx`update cards set status = 'sent', formation = ${sent.formation}, sent_at = now() where token = ${token}`;
   });
-  return "Sent to your DOS. They’ll approve it or send it back with a note.";
+  return "Squad published.";
 }
 
-/** Publishes the squad and verifies everyone in it. `sentAt` is the version the DOS read. */
-export async function approveCard(competitionId: string, teamId: string, sentAt: string, by: string, league: League) {
-  await getSql().begin(async (tx) => {
-    const [card] = await tx<Card[]>`select * from cards where competition_id = ${competitionId} and team_id = ${teamId} for update`;
-    if (!card || card.status !== "sent" || card.sentAt?.toISOString() !== sentAt) throw new Invalid("This card has changed since you opened it. Reload and read it again.");
-    const entries = await entriesOf(card, tx);
-    const problem = cardProblem(entries.map((p) => ({ ...p, number: p.shirtNumber })), teamId, rulesFor(competitionId, league)!, league);
-    if (problem) throw new Invalid(`${problem} Send the card back.`);
-    const ids = entries.map((p) => p.id);
-    const [taken] = await tx<{ name: string; team: string }[]>`
-      select p.name, t.name as team from squads s join players p on p.id = s.player_id join teams t on t.id = s.team_id
-      where s.competition_id = ${competitionId} and s.team_id <> ${teamId} and s.player_id in ${tx(ids)}`;
-    if (taken) throw new Invalid(`${taken.name} is already playing for ${taken.team} in this tournament. Send the card back.`);
-    await tx`delete from squads where competition_id = ${competitionId} and team_id = ${teamId}`;
-    await tx`insert into squads ${tx(entries.map((p) => ({ competitionId, teamId, playerId: p.id, shirtNumber: p.shirtNumber })))}`;
-    await tx`update players set approved = true, approved_by = ${by} where id in ${tx(ids)} and not approved`;
-    await tx`update cards set status = 'approved', note = '', approved_by = ${by} where competition_id = ${competitionId} and team_id = ${teamId}`;
-  });
-}
-
-/** The approved card's starters, to begin a match lineup from. */
+/** The card's starters, to begin a match lineup from. */
 export async function usualLineup(competitionId: string | null, teamId: string) {
   const card = competitionId ? await cardOf(competitionId, teamId) : undefined;
-  if (!card || card.status !== "approved") return undefined;
+  if (!card || card.status !== "sent") return undefined;
   const entries = await entriesOf(card);
   return {
     formation: card.formation,
@@ -153,7 +150,7 @@ export async function publishLineup(form: FormData, matchId: string, teamId: str
     if ((await tx`select 1 from substitutions where match_id = ${matchId} and team_id = ${teamId}`).length) throw new Invalid("Remove the substitutions before changing this lineup.");
     const squad = new Set((await tx<{ id: string }[]>`select player_id as id from squads where competition_id = ${match.competitionId} and team_id = ${teamId}`).map((p) => p.id));
     if (!squad.size && !coach) for (const { id } of await tx<{ id: string }[]>`select id from players where team_id = ${teamId} and approved`) squad.add(id);
-    if (!ids.every((id) => squad.has(id))) throw new Invalid("Someone in this lineup isn’t in the approved squad. Reload and check.");
+    if (!ids.every((id) => squad.has(id))) throw new Invalid("Someone in this lineup isn’t in the squad. Reload and check.");
     await tx`delete from lineups where match_id = ${matchId} and team_id = ${teamId}`;
     await tx`insert into lineups ${tx({ matchId, teamId, formation })}`;
     await tx`insert into lineup_players ${tx(named)}`;

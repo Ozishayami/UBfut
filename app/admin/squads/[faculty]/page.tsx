@@ -5,17 +5,17 @@ import { ActionForm } from "@/components/action-form";
 import { ShareLink } from "@/components/share-link";
 import { approvePlayers, declinePlayer, makeCards, replaceLink, samePlayer } from "@/app/squad-actions";
 import { requireFaculty } from "@/lib/auth";
-import { isOpen, type Card, type CardStatus } from "@/lib/cards";
+import { isOpen, type Card } from "@/lib/cards";
 import { getLeague } from "@/lib/data";
 import { getSql } from "@/lib/db";
 import { departmentsOf } from "@/lib/football";
 import { POSITIONS } from "@/lib/format";
+import { accountCode } from "@/lib/squads";
 import type { Player } from "@/lib/types";
 import { logOut } from "../../actions";
 
 export const metadata: Metadata = { title: "Team cards" };
 
-const STATUS: Record<CardStatus, string> = { open: "With the coach", sent: "Waiting for you", returned: "Sent back to the coach", approved: "Approved" };
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const details = (p: Player) => `${POSITIONS[p.position]}, ${p.level} level`;
 
@@ -55,11 +55,11 @@ export default async function FacultySquads({ params }: PageProps<"/admin/squads
                       const card = cards.find((x) => x.competitionId === c.id && x.teamId === t.id)!;
                       return (
                         <li key={t.id} className="card-row">
-                          <div className="head"><b>{t.name}</b><small className="pill">{STATUS[card.status]}</small></div>
-                          {card.sentAt && <Link className={card.status === "sent" ? "button" : "button quiet"} href={`/admin/squads/${id}/${c.id}/${t.id}`}>{card.status === "sent" ? "Read and answer" : "See the card"}</Link>}
+                          <div className="head"><b>{t.name}</b><small className="pill">{card.status === "sent" ? "Squad published" : "With the coach"}</small></div>
+                          {card.sentAt && <Link className="button quiet" href={`/admin/squads/${id}/${c.id}/${t.id}`}>See the squad</Link>}
                           <details>
                             <summary>Coach’s link</summary>
-                            <ShareLink path={`/card/${card.token}`} message={`${t.name} team card for the ${c.name}. Pick your squad and starting 11, then send it back:`} label="Send on WhatsApp" />
+                            <ShareLink path={`/card/${card.token}`} message={`${t.name} team card for the ${c.name}. Pick your squad and starting 11, then publish:`} label="Send on WhatsApp" />
                             <ActionForm action={replaceLink} submit="Replace link" quiet confirm={`Stop the current ${t.name} link and make a new one?`}><input type="hidden" name="teamId" value={t.id} /><input type="hidden" name="competitionId" value={c.id} /></ActionForm>
                           </details>
                         </li>
@@ -74,18 +74,20 @@ export default async function FacultySquads({ params }: PageProps<"/admin/squads
         </div>
         <div>
           <section>
-            <h2>Players to verify</h2>
+            <h2>Not called up yet</h2>
             {teams.map((t) => {
               const here = waiting.filter((p) => p.teamId === t.id);
               if (!here.length) return null;
-              const twins = here.flatMap((p) => players.filter((q) => q.id !== p.id && !q.signedUp && plain(q.name) === plain(p.name)).slice(0, 1).map((q) => ({ p, q })));
+              const twins = here.flatMap((p) => players.filter((q) => q.id !== p.id && (q.approved || !q.signedUp) && plain(q.name) === plain(p.name)).slice(0, 1).map((q) => ({ p, q })));
               return (
                 <div key={t.id} className="session">
                   <h3>{t.name}</h3>
                   {twins.map(({ p, q }) => (
                     <div key={p.id} className="notes">
-                      <p><b>{p.name}</b> signed up, and a coach already added a player with that name. If they’re the same person, join them so there’s one page.</p>
-                      <ActionForm action={samePlayer} submit="Same person" confirm={`Join the two ${p.name} entries into one?`}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="existing" value={q.id} /></ActionForm>
+                      {q.signedUp
+                        ? <p><b>{p.name}</b> has two accounts. {accountCode(q.id)} was called up or approved, and {accountCode(p.id)} wasn’t. If the wrong one was picked, move the page and its stats to {accountCode(p.id)}.</p>
+                        : <p><b>{p.name}</b> signed up, and a coach already added a player with that name. If they’re the same person, join them so there’s one page.</p>}
+                      <ActionForm action={samePlayer} submit={q.signedUp ? "Wrong account was picked" : "Same person"} quiet={q.signedUp} confirm={q.signedUp ? `Move ${p.name}’s page and stats to account ${accountCode(p.id)}? Account ${accountCode(q.id)} loses them.` : `Join the two ${p.name} entries into one?`}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="existing" value={q.id} /></ActionForm>
                     </div>
                   ))}
                   <ActionForm key={here.map((p) => p.id).join()} action={approvePlayers} submit="Approve ticked" className="stack">
@@ -103,7 +105,7 @@ export default async function FacultySquads({ params }: PageProps<"/admin/squads
               );
             })}
             {!waiting.length && <p className="empty">Nobody is waiting.</p>}
-            <p className="muted">Approving a team card verifies everyone on it, so you don’t have to approve them here too.</p>
+            <p className="muted">A player is verified when a coach calls them up. You only need to approve someone here if no coach has.</p>
             <ShareLink path="/join" message={`${faculty.name} players, register on UBfut:`} label="Share sign-up link" />
           </section>
           <section>

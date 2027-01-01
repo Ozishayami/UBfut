@@ -1,7 +1,7 @@
 "use server";
 import { currentAccount, checkCode, sendCode, signOutPlayer } from "@/lib/account";
 import { requireFaculty } from "@/lib/auth";
-import { approveCard, cardBy, isOpen, newToken, publishLineup, sendCard } from "@/lib/cards";
+import { cardBy, isOpen, newToken, publishLineup, release, sendCard } from "@/lib/cards";
 import { queryLeague, usingSampleData } from "@/lib/data";
 import { getSql } from "@/lib/db";
 import { emailIn, Invalid, oneOf, save, text, whole, type Result } from "@/lib/forms";
@@ -136,19 +136,18 @@ export async function replaceLink(_: Result, form: FormData): Promise<Result> {
     return "New link ready. The old one has stopped working.";
   });
 }
-export async function answerCard(_: Result, form: FormData): Promise<Result> {
-  const [teamId, competitionId, sentAt] = ["teamId", "competitionId", "sentAt"].map((k) => String(form.get(k)));
-  return guarded(() => forTeam(teamId), async (staff) => {
-    if (form.get("answer") === "approve") {
-      await approveCard(competitionId, teamId, sentAt, staff.name, await queryLeague(getSql()));
-      return "Approved. The squad is public now.";
-    }
-    const note = text(form, "note", "What to change", 300);
-    const rows = await getSql()`
-      update cards set status = 'returned', note = ${note} where competition_id = ${competitionId} and team_id = ${teamId} and status = 'sent'
-        and date_trunc('milliseconds', sent_at) = ${new Date(sentAt)} returning 1`;
-    if (!rows.length) throw new Invalid("This card has changed since you opened it. Reload and read it again.");
-    return "Sent back. The coach sees your note when they open their link.";
+/** Undoes a call-up. Matches they already played stay on their page. */
+export async function takeOff(_: Result, form: FormData): Promise<Result> {
+  const [teamId, competitionId, id] = ["teamId", "competitionId", "id"].map((k) => String(form.get(k)));
+  return guarded(() => forTeam(teamId), async () => {
+    await getSql().begin(async (tx) => {
+      // Locked like a card being sent, so the two can't overlap.
+      await tx`select 1 from cards where competition_id = ${competitionId} and team_id = ${teamId} for update`;
+      await tx`delete from squads where competition_id = ${competitionId} and team_id = ${teamId} and player_id = ${id}`;
+      await tx`delete from card_players where competition_id = ${competitionId} and team_id = ${teamId} and player_id = ${id}`;
+      await release([id], tx);
+    });
+    return "Taken off the card.";
   });
 }
 export async function approvePlayers(_: Result, form: FormData): Promise<Result> {
@@ -173,22 +172,26 @@ export async function declinePlayer(_: Result, form: FormData): Promise<Result> 
     return `${player.name} declined.`;
   });
 }
-/** Joins a sign-up to the page a coach already made for the same person, so their record stays in one place. */
+/**
+ * Gives a sign-up the page a coach already called up, with its whole record: one the coach typed in,
+ * or one that turned out to belong to somebody else, whose account then loses it.
+ */
 export async function samePlayer(_: Result, form: FormData): Promise<Result> {
   const [id, existing] = [String(form.get("id")), String(form.get("existing"))];
   return guarded(async () => [await forPlayer(id), await forPlayer(existing)] as const, async ([{ staff }]) => {
     await getSql().begin(async (tx) => {
       const [mine] = await tx`select p.team_id, p.position, p.level, a.email from players p join player_accounts a on a.player_id = p.id where p.id = ${id} and not p.approved for update of p`;
-      const [free] = await tx`select id from players p where id = ${existing} and id <> ${id} and not exists (select 1 from player_accounts a where a.player_id = p.id) for update`;
+      const [free] = await tx`select id from players p where id = ${existing} and id <> ${id} for update`;
       if (!mine || !free) throw new Invalid("That has already been answered. Reload the page.");
       await tx`
         update card_players c set player_id = ${existing} where player_id = ${id}
           and not exists (select 1 from card_players o where o.competition_id = c.competition_id and o.team_id = c.team_id and o.player_id = ${existing})`;
       await tx`delete from players where id = ${id}`;
+      await tx`update player_accounts set player_id = null, declined = true where player_id = ${existing}`;
       await tx`update players set team_id = ${mine.teamId}, position = ${mine.position}, level = ${mine.level}, approved = true, approved_by = ${staff.name} where id = ${existing}`;
       await tx`update player_accounts set player_id = ${existing} where email = ${mine.email}`;
     });
-    return "Joined. Their matches and goals are on one page.";
+    return "Done. Their matches and goals are on this account now.";
   });
 }
 export async function savePlayer(_: Result, form: FormData): Promise<Result> {

@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Staff area" };
 
 const LINKS = [
   ["/admin/fixtures", "Fixtures", "Add or remove matches"],
-  ["/admin/squads", "Team cards", "Cards and sign-ups waiting in each faculty"],
+  ["/admin/squads", "Team cards", "Coaches’ links, squads and sign-ups in each faculty"],
   ["/admin/players", "Players", "See or add registered players"],
   ["/admin/tournaments", "Tournaments", "Write each cup’s details and set up its sessions"],
   ["/admin/teams", "Faculties and departments", "Add, rename or remove them"],

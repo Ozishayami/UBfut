@@ -33,7 +33,7 @@ export default async function ManageStaff() {
       <p className="muted">Only admins can postpone or void matches, change kick-off times, answer requests to postpone, and choose other admins.</p>
       <section>
         <h2>Directors of Sports</h2>
-        <p className="muted">A DOS can only verify players and approve team cards in their own faculty.</p>
+        <p className="muted">A DOS sends coaches their team cards and looks after players, only in their own faculty.</p>
         <ul className="list">
           {directors.map((s) => (
             <li key={s.id} className="request">

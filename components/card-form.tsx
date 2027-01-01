@@ -6,7 +6,7 @@ import type { Position } from "@/lib/types";
 import { ActionForm } from "./action-form";
 import { StartingEleven } from "./starting-eleven";
 
-export type Choice = { id: string; name: string; position: Position; level: number; team: string | null; approved: boolean };
+export type Choice = { id: string; name: string; position: Position; level: number; team: string | null; approved: boolean; /** Set when another account has the same name. */ code: string | null };
 type Added = { key: string; name: string; position: Position; level: number };
 type Props = {
   token: string;
@@ -29,7 +29,7 @@ export function CardForm({ token, choices, sent, squadSize, level }: Props) {
   const [starters, setStarters] = useState<string[]>(() => Array.from({ length: 11 }, (_, i) => sent.players.find((p) => p.slot === i + 1)?.id ?? ""));
   const [find, setFind] = useState("");
 
-  const everyone = [...choices, ...added.map((a) => ({ ...a, id: a.key, team: null, approved: false }))];
+  const everyone = [...choices, ...added.map((a) => ({ ...a, id: a.key, team: null, approved: false, code: null }))];
   const squad = everyone.filter((p) => p.id in numbers);
   const shown = everyone.filter((p) => p.id in numbers || plain(p.name).includes(plain(find.trim())));
   const nextNumber = () => {
@@ -57,7 +57,7 @@ export function CardForm({ token, choices, sent, squadSize, level }: Props) {
     players: squad.map((p) => ({ id: p.id.startsWith("new-") ? null : p.id, name: p.name, position: p.position, level: p.level, number: Number(numbers[p.id]), slot: starters.includes(p.id) ? starters.indexOf(p.id) + 1 : null })),
   };
   return (
-    <ActionForm action={submitCard} submit="Send to DOS" className="stack" keep>
+    <ActionForm action={submitCard} submit="Publish squad" className="stack" keep>
       <input type="hidden" name="token" value={token} />
       <input type="hidden" name="card" value={JSON.stringify(card)} />
       <fieldset>
@@ -68,7 +68,7 @@ export function CardForm({ token, choices, sent, squadSize, level }: Props) {
             <li key={p.id}>
               <label className="check">
                 <input type="checkbox" checked={p.id in numbers} onChange={(e) => toggle(p.id, e.target.checked)} />
-                <span><b>{p.name}</b><small>{[p.team, POSITIONS[p.position], `${p.level} level`].filter(Boolean).join(", ")}{!p.approved && ". Not verified yet"}</small></span>
+                <span><b>{p.name}</b><small>{[p.team, POSITIONS[p.position], `${p.level} level`].filter(Boolean).join(", ")}{p.approved && ". Called up before"}</small>{p.code && <small className="new">Two accounts have this name. This one’s code is {p.code}</small>}</span>
               </label>
               {p.id in numbers && <input type="number" min={1} max={99} required aria-label={`Shirt number for ${p.name}`} value={numbers[p.id]} onChange={(e) => setNumbers({ ...numbers, [p.id]: e.target.value })} />}
             </li>

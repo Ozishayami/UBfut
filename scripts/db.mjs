@@ -53,7 +53,7 @@ try {
       await tx`insert into competitions ${tx(s.competitions, "id", "tournamentId", "facultyId", "name", "format", "season", "halfMinutes", "breakMinutes")}`;
       await tx`insert into competition_teams ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId }))))}`;
       await tx`insert into players ${tx(s.players.map((p) => ({ ...p, approved: true })))}`;
-      await tx`insert into cards ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId, token: randomBytes(24).toString("base64url"), status: "approved" }))))}`;
+      await tx`insert into cards ${tx(s.competitions.flatMap((c) => c.teamIds.map((teamId) => ({ competitionId: c.id, teamId, token: randomBytes(24).toString("base64url"), status: "sent" }))))}`;
       await tx`insert into card_players ${tx(s.squads.map((p) => ({ ...p, slot: p.shirtNumber < 12 ? p.shirtNumber : null })))}`;
       await tx`insert into squads ${tx(s.squads)}`;
       await tx`insert into matches ${tx(s.matches)}`;

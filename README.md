@@ -59,11 +59,11 @@ On iPhones, notifications only work once the site is added to the home screen.
 
 ## Players and team cards
 
-1. A player registers at `/join` with a code sent to their email. They stay private until verified. No matric or phone number is asked for.
+1. A player registers at `/join` with a code sent to their email. They stay private until called up. No matric or phone number is asked for.
 2. The DOS makes a card for each of their teams in a tournament and sends the coach its link (`/card/…`). A coach has no account.
-3. The coach picks a squad and starting 11 from registered players, adding anyone who hasn't registered, and sends it back.
-4. The DOS approves it or returns it with a note. Approval publishes the squad and verifies everyone on it. A DOS can also verify players without a card.
-5. Before each match the coach chooses the starting 11 from the approved squad. Later squad changes go back to the DOS.
+3. The coach picks a squad and starting 11 from registered players, adding anyone who hasn't registered, and publishes it. Being called up is what verifies an account, and every stat goes to that account.
+4. Accounts sharing a name show a short code, which the player can read out to their coach. If the wrong one was picked, the DOS can move the page and its record to the right account.
+5. Before each match the coach chooses the starting 11 from the squad. A DOS can take someone off a card, or verify a player no coach has called up.
 
 - `lib/squads.ts`: who may play for which team, the rules for a card, and a player's record, which is always counted from matches and never typed in.
 - `lib/cards.ts`, `app/squad-actions.ts`: cards, and every write by players, coaches and a DOS.

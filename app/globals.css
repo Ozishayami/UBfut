@@ -541,6 +541,6 @@ a.panel:hover, .now:hover { background: var(--raised); }
 .card-row .button { justify-self: start; }
 .fold > .stack { background: none; }
 .fold + .muted { margin-top: .6rem; }
-.fold-note { padding: 0 1.25rem; }
 .narrow > .action, .narrow section > .action { margin-top: .75rem; }
 .button { display: inline-flex; align-items: center; text-decoration: none; }
+.picks .check input { flex: none; }

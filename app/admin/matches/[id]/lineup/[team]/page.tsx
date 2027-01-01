@@ -24,7 +24,7 @@ export default async function SetLineup({ params }: PageProps<"/admin/matches/[i
       <h1>{team.name} lineup</h1>
       {locked ? <p className="empty">Substitutions have been made. Remove them on the match page to change this lineup.</p>
         : squad.length ? <LineupForm key={`${id}-${teamId}`} matchId={id} teamId={teamId} squad={squad} lineup={lineup} />
-        : <p className="empty">This team has no approved card or registered players yet. <Link href="/admin/squads">Team cards</Link></p>}
+        : <p className="empty">This team has no squad or registered players yet. <Link href="/admin/squads">Team cards</Link></p>}
       <p className="back"><Link href={`/admin/matches/${id}`}>Back to match</Link></p>
     </div>
   );
